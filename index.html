@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>北投七岔路口模擬</title>
+<meta name="claude:search" content="北投分局前七岔路口（光明路、中央北路、中央南路、公館路、磺港路）的車流與行人微觀模擬器。使用者可並排觀看兩種改造方案的動畫，調整流量、號誌、公車停靠與違規行為，並用熱度圖和長條圖比較延滯、回堵、行人等待與近距離交會。依 2025 年街景重建路型，深色地圖配白底版面。Traffic and pedestrian intersection simulator, scenario comparison.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101417);--ink:light-dark(#14181b,#eef1f2);--mute:light-dark(#566068,#a3adb3);--line:light-dark(#d5dadd,#30383d);--soft:light-dark(#f0f2f3,#1a2024);--a:light-dark(#1550d8,#7ea6ff);--b:light-dark(#cf3516,#ff8463);--bar:light-dark(#9aa5ac,#5d6a72)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,44px) max(16px,calc((100vw - 1240px)/2))}
+h1{font-size:clamp(30px,5vw,46px);font-weight:900;line-height:1.1;margin:0 0 8px}h2{font-size:clamp(22px,3vw,30px);font-weight:900;line-height:1.2;margin:0 0 8px}h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:68ch}a{color:var(--a)}.mute{color:var(--mute);font-size:14px}
+button,select{font-family:inherit;font-size:16px;font-weight:500;line-height:1.2;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+input[type=range]{width:100%;height:32px;accent-color:var(--ink);margin:0}input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink);flex:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{padding-bottom:0}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+@media(max-width:680px){.duo{grid-template-columns:minmax(0,1fr)}}
+.pane{border-top:5px solid var(--c)}.pane.a{--c:var(--a)}.pane.b{--c:var(--b)}
+.pane select{width:100%;border:0;border-radius:0;font-weight:700;font-size:18px;padding-left:0;background:transparent}
+.pane option{background:var(--bg)}
+.pane canvas{display:block;width:100%;aspect-ratio:5/4;background:#23292d;border-radius:4px}
+.pane .d{font-size:14px;color:var(--mute);min-height:3.2em;margin:0}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0}
+.kv div{font-size:13px;line-height:1.35;color:var(--mute)}.kv b{display:block;font-size:26px;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.bar{margin-top:14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin-top:10px}.key i{display:inline-block;margin-right:6px;vertical-align:middle}
+</style>
+<header class="band top"><!-- 每次更新頁面都要改版本號與日期，並在頁尾「版本紀錄」最上方加一筆 -->
+<h1>北投七岔路口模擬</h1>
+<p class="mute" style="margin-bottom:6px"><a href="#versions" style="color:inherit">版本 <span id="ver">1.00</span></a>・2026 年 12 月 26 日</p>
+<p>北投分局前的光明路、中央北路、中央南路、公館路、磺港路與新生巷。左邊預設為現況，右邊預設為目前評估最佳的方案，兩邊的來車與行人相同，也可以自行改選。</p>
+<div class="duo">
+<section class="pane a"><select id="selA" aria-label="左側方案"></select><p class="d" id="dA"></p><canvas id="cA" role="img" aria-label="左側方案的車流與行人動畫"></canvas><div class="kv" id="kA"></div></section>
+<section class="pane b"><select id="selB" aria-label="右側方案"></select><p class="d" id="dB"></p><canvas id="cB" role="img" aria-label="右側方案的車流與行人動畫"></canvas><div class="kv" id="kB"></div></section>
+</div>
+<div class="row bar"><button id="play">暫停</button><button id="reset">重新開始</button><button id="zoom">放大路口</button><span id="speeds" class="row"></span><span class="mute" id="clock"></span></div>
+<div class="key"><span><i style="width:14px;height:7px;background:#e8ecee;outline:1px solid #889"></i>汽車</span><span><i style="width:9px;height:5px;background:#59d0c5"></i>機車</span><span><i style="width:20px;height:7px;background:#7fb2ff"></i>公車</span><span><i style="width:8px;height:8px;border-radius:9px;background:#ffc94a"></i>行人</span><span><i style="width:9px;height:9px;background:#ff3030"></i>闖紅燈（人或車）</span><span><i style="width:9px;height:5px;background:#ff4fd0"></i>逆向機車</span><span><i style="width:11px;height:11px;border-radius:9px;border:2px solid #ff5a3c"></i>人車近距離交會</span><span><i style="width:11px;height:11px;border-radius:9px;border:2px solid #d18bff"></i>車車近距離交會</span></div>
+</header>
+<style>
+.res{background:var(--soft);margin-top:32px}
+#find{font-size:clamp(18px,2.2vw,22px);font-weight:500;line-height:1.5;max-width:56ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 36px;margin-top:18px}
+.m .r{display:grid;grid-template-columns:minmax(0,10.4em) minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;min-height:30px;line-height:1.25}
+.m .t{position:relative;height:14px;background:color-mix(in srgb,var(--line) 55%,transparent)}
+.m .t i{position:absolute;inset:0 auto 0 0;background:var(--bar)}.m .best i{background:var(--ink)}.m .r.best{font-weight:700}
+.m .t u{position:absolute;top:6px;height:2px;background:var(--b)}
+.m .t s{position:absolute;top:-8px;bottom:-8px;width:0;border-left:2px dashed var(--mute)}
+.m .n{text-align:right;font-variant-numeric:tabular-nums}
+#hm{--good:light-dark(#4a8fe0,#2a66b4);--bad:light-dark(#ee8a3c,#ad5316);border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
+#hm th,#hm td{padding:0;font-weight:500}#hm col.nm{width:12.5em}
+#hm thead button{word-break:keep-all}#hm th button{width:100%;min-height:52px;border:0;background:transparent;padding:4px 2px;font-size:14px;line-height:1.25;text-align:center}
+#hm thead th button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#hm tbody th button{text-align:left;min-height:46px;padding:4px 6px 4px 0}#hm tbody th button:hover{text-decoration:underline}
+#hm td{text-align:center;height:46px;font-size:17px;border-radius:3px;background:color-mix(in srgb,var(--c,var(--line)) var(--p,30%),var(--bg))}
+#hm td.eq{color:var(--mute)}#hm tr.base th button{font-weight:900}#hm tr.base td{outline:1.5px solid var(--mute);outline-offset:-1.5px}
+small{display:block;font-size:13px;font-weight:400;line-height:1.3;color:var(--mute)}
+#hm .name{position:sticky;left:0;background:var(--soft);z-index:1}
+.scroll{overflow-x:auto}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px;color:var(--mute);margin:12px 0}
+.lg i{width:150px;height:12px;border-radius:3px;background:linear-gradient(90deg,light-dark(#4a8fe0,#2a66b4),var(--bg),light-dark(#ee8a3c,#ad5316))}
+@media(max-width:600px){#hm col.nm{width:108px}#hm{min-width:calc(108px + var(--n)*46px)}#hm th button{font-size:13px}#hm td{font-size:15px}.lg i{width:90px}}
+progress{width:min(320px,100%);height:10px;accent-color:var(--ink)}
+</style>
+<section class="band res"><h2>方案比較</h2><p id="find">計算中…</p>
+<div class="row"><progress id="prog" max="1" value="0"></progress><span class="mute" id="pstat"></span></div>
+<p class="mute">每個方案模擬 12 分鐘車流、重複 6 次（合計 72 分鐘）後取平均，只代表目前選的時段。<a href="#simnote">看模擬條件與限制</a></p>
+<div class="row" id="modes" style="margin-top:14px"><button data-m="base">和現況比</button><button data-m="rank">方案之間比</button></div>
+<div class="lg"><span>較好</span><i></i><span>較差</span><span id="mnote"></span></div>
+<div class="scroll"><table id="hm"></table></div>
+<p class="mute" style="margin-top:8px">點欄名可排序，再點一次恢復原順序；點方案名稱會載入上方右側（手機為下方）動畫。手機可左右滑動表格。各項指標沒有加權，哪項比較重要由你判斷。</p>
+<p class="mute">「最佳方案」的選法：先留下人車近距離交會明確少於現況、且每車延滯最多比現況多 15 秒的方案，再選交會最少的；差不多時選延滯較低的。沒有方案同時符合時，改選交會明確較少者之中延滯最低的。</p>
+<h3 style="margin-top:30px">各項細節與誤差範圍</h3>
+<div class="grid" id="grid"></div>
+<p class="mute" style="margin-top:18px">長條是平均，紅線是六次結果的範圍，虛線是現況，深色是該項最佳。範圍互相重疊的方案，差異不應視為確定。</p>
+<div id="simnote" style="margin-top:30px;padding-top:22px;border-top:1px solid var(--line)"><h3>模擬條件與限制</h3><div class="cols" style="margin-top:10px">
+<div><b>怎麼模擬</b><ul><li>每次先跑 3 分鐘暖身，不計入結果，再計算 12 分鐘。</li><li>重複 6 次，每次換一組隨機的來車與行人；所有方案都用同樣的 6 組。</li><li>方案比較只代表目前選的時段，預設為上班上學尖峰。</li><li>成本效益把四個時段各跑一輪，再依全年時數推算。時數是假設，可以調整。</li><li>最上方動畫是另一組隨機車流，數字從頭累計，所以和比較表不同。</li></ul></div>
+<div><b>解讀時請留意</b><ul><li>12 分鐘內流量固定，沒有模擬尖峰逐漸變塞再紓解的過程。</li><li>很塞的方案可能被低估。來車多於路口能消化的量時，隊伍會越排越長；真實尖峰若持續一小時以上，延滯與回堵會更嚴重。</li><li>人車近距離交會次數不多，六次平均仍有波動。標「≈」的項目請視為差不多。</li></ul></div></div></div></section>
+<style>
+.cb table{width:100%;border-collapse:separate;border-spacing:2px;font-variant-numeric:tabular-nums}
+.cb th{font-weight:500;font-size:14px;line-height:1.25;padding:6px 4px;text-align:center;vertical-align:bottom}.cb th span{font-size:13px;color:var(--mute)}
+.cb tbody th{text-align:left;width:13em;vertical-align:middle;font-size:14px}.cb td{text-align:center;height:50px;border-radius:3px;font-size:17px;line-height:1.2;padding:3px;background:color-mix(in srgb,var(--c,var(--line)) var(--p,0%),var(--soft))}
+.cb td small{display:inline;font-size:13px;color:inherit;opacity:.8}#cbt td{white-space:nowrap;padding-inline:6px}#cbt thead th{word-break:keep-all}.cb .name{position:sticky;left:0;background:var(--bg);z-index:1}
+.cb{--good:light-dark(#4a8fe0,#2a66b4);--bad:light-dark(#ee8a3c,#ad5316)}
+@media(max-width:600px){.cb table{min-width:900px}.cb tbody th{width:112px;min-width:112px}}
+details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}details>summary::before{content:"＋";margin-right:8px}details[open]>summary::before{content:"－"}
+.src td,.src th{background:none;height:auto;text-align:left;font-size:14px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}.cb table.src{min-width:0;border-spacing:0}
+</style>
+<section class="band cb"><h2>成本效益（全年粗估）</h2><p id="cbfind">計算中…</p>
+<p class="mute">把四個時段依全年時數加總，和現況相比。金額為新臺幣，誤差很大，只適合看數量級與排序。</p>
+<div class="row"><button id="cbrun" hidden>以目前條件重算全年</button><span class="mute" id="cbstat" aria-live="polite"></span></div>
+<div class="scroll"><table id="cbt"></table></div>
+<p class="mute" style="margin-top:8px">「時間效益」是把全年車輛與行人少等的時間換算成金額；負數代表大家比現況等得更久。小時數是車輛與行人相加，一輛車算一個單位。「回本門檻」是每年至少要少幾人受傷，效益才會等於成本。受傷的社會成本以每人 119 萬元計。</p>
+<div class="set" id="cbs" style="margin-top:18px"></div>
+<div class="row" style="margin:12px 0" id="cblv"><span>建置費用採</span><button data-l="0">低估</button><button data-l="1">中估</button><button data-l="2">高估</button></div>
+<details><summary>計算方式與單價來源</summary><div class="scroll"><table class="src" id="cbsrc"></table></div>
+<ul id="cbhow"><li>每年成本＝建置費依使用年限攤提（折現率 5.35%，設備 10 年、土木 20 年）＋每年 5% 維護費（假設）。</li>
+<li>時間效益＝車輛延滯與行人等待的變化 × 時間價值。車輛每小時 250 元是綜合機車、汽車與公車乘客推算；行人每小時 120 元。依據運研所 2013 年手冊的生活圈參數（<a href="https://ws.thb.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvT2xkRmlsZS9yZXNvdXJjZS91cGxvYWQvRG93bmxvYWQvNjg5NDI4MDgtMTNiYy00OWMyLTkzZTAtMTZhZDMxYzJhZDFiLnBkZg%3D%3D&n=5bGP5p2x57ijMDkt5bGPNDfnt5rpgZPot6%2Fmi5Plr6zlt6XnqIsucGRm">引用報告</a>），未調整物價。</li>
+<li>安全效益＝你輸入的每年受傷人數 × 近距離交會減少比例的一半 × 119 萬元（<a href="https://www.cy.gov.tw/public/Data/108mo/107%E4%BA%A4%E8%AA%BF0031.pdf">運研所推估，監察院報告引用</a>）。「一半」是保守假設，交會減少不等於事故等比例減少。</li>
+<li>四個時段採頁面預設流量，不含深夜。沒有計入施工期間的影響、停車格、商家營業、空氣品質，以及廣場空間的價值。</li></ul></details></section>
+<style>
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 36px}
+.f label{display:flex;justify-content:space-between;gap:10px;font-size:15px}.f output{font-weight:700;font-variant-numeric:tabular-nums}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px}
+.own{margin-top:34px;padding-top:26px;border-top:1px solid var(--line)}.own .set{gap:16px 36px;margin:12px 0}.own select{width:100%}#uname{width:100%;min-height:44px;font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:8px 12px}[hidden]{display:none!important}button:disabled{opacity:.4;cursor:default}
+</style>
+<section class="band"><h2>調整條件</h2><p>改動後，動畫與比較會自動重算。流量是示意值，請換成實地調查數字。</p>
+<div class="row" id="times" style="margin:12px 0 18px"></div>
+<div class="set" id="sl"></div>
+<div style="margin-top:14px"><h3>違規行為</h3><div class="row" id="vios"></div><p class="mute" style="margin-top:8px">基礎模型預設為「低」：駕駛 3%、行人 5% 會闖紅燈，逆向機車每小時 15 輛，都是示意值，可再用滑桿微調。無號誌方案中，「闖紅燈」指沒停車再開或沒讓車就通過。逆向機車只出現在三角島北側，因為現場只有那一段是單行。</p></div>
+<div class="own"><h2>組合自己的方案</h2><p>按「新增方案」開始設定，最多八個。新增後才會加入上方選單、熱度圖與長條圖。除了現場已有的外推與庇護島，內建方案都不再加外推或加強停讓，想看效果請在這裡加上。</p>
+<div class="row" id="utabs" role="group" aria-label="選擇要編輯的自訂方案"></div>
+<div class="set" style="align-items:end"><div class="ued"><label for="uname">方案名稱</label><input id="uname" type="text" maxlength="14" autocomplete="off"></div><div class="row"><button id="uadd">新增方案</button><button id="ucopy" class="ued">複製這個</button><button id="udel" class="ued">刪除這個</button></div></div>
+<p class="mute ued" id="uprev" style="margin:8px 0 0"></p>
+<p class="mute" id="umsg" aria-live="polite" style="min-height:1.6em;margin:0"></p>
+<div class="ued"><div class="set"><div><label for="uctl">路口管制</label><select id="uctl"><option value="flash">閃光號誌（輪流通過）</option><option value="sig">三色號誌</option><option value="sigped">三色號誌＋行人專用時相</option></select></div>
+<div><label for="ulay">路型</label><select id="ulay"><option value="now">維持現有路型</option><option value="ring">三角島單向圓環（不設號誌）</option><option value="open">移除三角島，併成一個大路口</option><option value="plaza">封閉三角島北側，擴大廣場</option></select></div></div>
+<div class="set" id="uck"></div><button id="showown">觀看這個方案</button></div></div></section>
+<style>.note{background:var(--soft)}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px 40px}.cols ul{margin:0;padding-left:1.2em}.cols li{margin-bottom:6px}</style>
+<section class="band note"><h2>哪些是真的，哪些是假設</h2><div class="cols">
+<div><h3>有資料依據</h3><ul><li>路型、行車方向、車道、行穿線、庇護島與既有外推，依 2025 年 3 月的 Google 街景判讀；道路走向與公車站牌位置描自 <a href="https://www.openstreetmap.org/#map=19/25.13375/121.50160">OpenStreetMap</a>（© OpenStreetMap 貢獻者，ODbL）。寬度是目測估計。</li><li>2023 年已由公民參與改造過，縮減圓環車行空間並劃設行人空間；2022 年上半年有兩處路口分別傷亡 16 人與 11 人（<a href="https://www.taisounds.com/news/content/90/85929">太報，2023</a>）。</li><li>交工處 2014 年受訪時表示，這裡試辦過三色號誌，因車流回堵才改回閃光（<a href="https://news.housefun.com.tw/news/article/17644863089.html">報導</a>）。本模型假設目前仍是閃光運作，請再確認。在這組假設流量下，三色號誌並沒有比現況更塞，和這段經驗不一致，代表流量或駕駛行為仍需實測校正。</li></ul></div>
+<div><h3>我的假設</h3><ul><li>各路流量、去向比例、車種、行人數、停讓率，以及違規比例。</li><li>公車班次、路線走向與停靠秒數。公車有 85% 會停站，預設占用車道，汽車等對向有空檔才繞過，機車從旁通過。</li><li>除分局前往南有兩車道外，每方向各一條混合車道；號誌時制。</li><li>新生巷以行人為主，不計車流；溫泉路口的行穿線屬下一個路口，也不計入。</li><li>行人在庇護島可以分兩段過街。</li></ul></div>
+<div><h3>沒有模擬</h3><ul><li>違停、公車併排或等候進站，以及汽車逆向。</li><li>違規車與別人相撞。模型裡的違規者會避開當場碰撞，所以風險會被低估。</li><li>行人的猶豫與害怕。模型裡的行人一有空檔就走，所以無號誌方案的等待時間會偏低。</li><li>駕駛改道，以及鄰近路口的連鎖回堵。</li><li>實際事故。「近距離交會」是衝突風險的代理指標，不能換算成事故件數。</li></ul></div></div>
+<p style="margin-top:16px">適合用來討論方向與取捨，不能取代交通工程評估。最值得先補的資料是尖峰小時的各向轉彎量與行人穿越量。</p>
+<div id="versions" style="margin-top:26px;padding-top:18px;border-top:1px solid var(--line)"><h3>版本紀錄</h3><ul style="margin:0;padding-left:1.2em"><li><b>1.00</b>（2026-12-26）首個正式版本。現況依 2025 年 3 月街景重建；含八個內建方案、自訂方案、熱度圖與全年成本效益粗估。</li></ul></div></section>
+<script id="eng">
+const PET=2.5;
+/* 微觀模擬引擎：座標由 OpenStreetMap 路網描繪，單位公尺 */
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const P=(x,y)=>[(x-700)/3.5,(y-655)/3.5];
+const LINKS={
+ W:[[610,728],[490,733],[370,740],[190,800],[0,880],[-120,930]],
+ NW:[[600,605],[480,515],[346,415],[180,292],[90,225]],
+ S:[[610,728],[604,800],[595,940],[578,1100],[565,1220],[550,1400]],
+ NE:[[788,560],[885,435],[908,330],[930,220],[958,50],[975,-60]],
+ GG:[[788,560],[920,634],[1050,707],[1180,780],[1330,865]],
+ HG:[[750,612],[830,658],[910,705],[1040,790],[1120,860],[1230,975]],
+ AB:[[610,728],[680,670],[750,612]],
+ AD:[[610,728],[606,665],[600,605]],
+ BD:[[750,612],[655,614],[600,605]]
+};
+for(const k in LINKS)LINKS[k]=LINKS[k].map(p=>P(...p));
+const WIDTH={W:10,NW:9.5,S:8.5,NE:10,GG:8,HG:9,AB:10.4,AD:11.5,BD:6.5};
+// 行穿線長度（依 2025 年 3 月街景估計）
+const CWL={W:10,S:8,AB:10,NE:10,GG:7.5,HG:9,BD:6,NW:10};
+// 公車站牌（OSM 位置）：車道 → 站名與座標
+const STOPS={oNW:['北投國小',547,550],iNW:['北投國小',373,487],oW:['北投分局',430,718],iW:['北投分局',400,742],iS:['中央南路',583,1159],oS:['中央南路',539,1139],iNE:['第一銀行',927,132]};
+const ARM_IN=['W','NW','S','NE','GG','HG'],ARM_OUT=['W','NW','S','NE','GG','HG'];
+const ARM_NAME={W:'光明路（西）',NW:'中央北路',S:'中央南路',NE:'光明路（北）',GG:'公館路',HG:'磺港路'};
+const plen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
+function at(p,s){for(let i=1;i<p.length;i++){const dx=p[i][0]-p[i-1][0],dy=p[i][1]-p[i-1][1],l=Math.hypot(dx,dy);if(s<=l||i==p.length-1)return[p[i-1][0]+dx*s/l,p[i-1][1]+dy*s/l,dx/l,dy/l];s-=l}}
+function cut(p,a,b){const L=plen(p),o=[],n=Math.max(2,Math.ceil((L-a-b)/2));for(let i=0;i<=n;i++)o.push(at(p,a+(L-a-b)*i/n));return o}
+const off=(p,d)=>p.map(q=>[q[0]-q[3]*d,q[1]+q[2]*d]); // 靠右行駛
+const rev=p=>p.map(q=>[q[0],q[1],-q[2],-q[3]]).reverse();
+
+const PRESETS=[
+ {id:'now',name:'現況：閃光號誌',ctl:'flash',lay:'now',desc:'2025 年 3 月路型：已有庇護島與部分外推，車輛輪流通過，行人自己找空檔。'},
+ {id:'sig',name:'三色號誌（固定秒數）',ctl:'sig',lay:'now',desc:'三個小路口協調成三階段放行；行人與轉彎車部分同時走。'},
+ {id:'act',name:'三色號誌（感應式）',ctl:'sig',lay:'now',act:1,desc:'同樣三階段，但沒有來車就提早換燈。'},
+ {id:'ped',name:'號誌＋行人專用時相',ctl:'sigped',lay:'now',desc:'每個週期有一段全部車輛停下，只讓行人走。'},
+ {id:'sch',name:'感應式＋上下學專用時相',ctl:'sig',lay:'now',act:1,sch:1,desc:'平時是感應式號誌，上下學時段才加開行人專用時相。'},
+ {id:'ring',name:'三角島改單向圓環',ctl:'flash',lay:'ring',desc:'三角島三側都改成逆時針單行，進環的車讓環內的車。'},
+ {id:'plaza',name:'擴大廣場＋號誌',ctl:'sig',lay:'plaza',desc:'三角島北側單行道併入廣場，往中央北路的車改走分局前。'},
+ {id:'open',name:'移除三角島（圓環）＋號誌',ctl:'sig',lay:'open',desc:'拆掉三角島與島邊的短路段，併成一個大路口，各方向直接通過。'},
+ {id:'calm',name:'路面抬高降速（無號誌）',ctl:'flash',lay:'now',slow:1,desc:'維持閃光號誌，把路口路面抬高（棕色區），讓車輛減速。'}
+];
+function makeSim(cfg){
+ // cfg:{scheme,arms:{W..},ped,moto,yield,cycle,split,act,seed}
+ const sc=cfg.scheme,ring=sc.lay=='ring',plaza=sc.lay=='plaza',open=sc.lay=='open',sigOn=sc.ctl!='flash'&&!ring,pedPh=sc.ctl=='sigped'&&!ring;
+ const R=rng(cfg.seed*7919+11),Rb=rng(cfg.seed*104729+5),Rp=rng(cfg.seed*31337+3);
+ const yieldRate=sc.strict?Math.max(.92,cfg.yield):cfg.yield, vs=sc.slow?.72:1;
+ const E={},TR={A:9,B:8,D:7};
+ const add=(id,pts,from,to,arm,link)=>{E[id]={id,pts,L:plen(pts),from,to,arm,link,v0:arm?11:8.5*vs,cw:[],edge:1}};
+ for(const a of['W','NW','S','NE','GG','HG']){
+  const n0={W:'A',S:'A',NW:'D',NE:'B',GG:'B',HG:'B'}[a],n=open?'X':n0,c=cut(LINKS[a],TR[n0],0),d=a=='W'?2.6:1.9;
+  add('i'+a,off(rev(c),d),null,n,a,a);add('o'+a,off(c,d),n,null,a,a);
+ }
+ const ab=cut(LINKS.AB,TR.A,TR.B),ad=cut(LINKS.AD,TR.A,TR.D),bd=cut(LINKS.BD,TR.B,TR.D);
+ if(!open){add('AB',off(ab,ring?0:2.6),'A','B',0,'AB');
+ if(!ring){add('BA',off(rev(ab),2.6),'B','A',0,'AB');add('AD',off(ad,3.4),'A','D',0,'AD');add('DA2',off(rev(ad),3.5),'D','A',0,'AD')} // 分局前往南兩車道：左轉、直行右轉
+ add('DA',off(rev(ad),0),'D','A',0,'AD');
+ if(!plaza)add('BD',bd,'B','D',0,'BD')}
+ // 允許的轉向
+ const T=open?{iW:['oNE','oHG','oGG','oS','oNW'],iS:['oNE','oHG','oGG','oW','oNW'],iNE:['oW','oS','oNW','oHG','oGG'],iGG:['oNE','oW','oS','oNW'],iHG:['oNE','oW','oS','oNW'],iNW:['oS','oW','oNE','oHG','oGG']}
+ :ring?{iW:['AB','oS'],iS:['AB'],DA:['oW','oS','AB'],iNE:['BD'],iGG:['oNE','BD'],iHG:['oNE','BD'],AB:['oHG','oGG','oNE','BD'],iNW:['DA'],BD:['oNW','DA']}
+ :{iW:['AB','oS','AD'],iS:['AB','oW','AD'],DA:['AB'],DA2:['oW','oS'],BA:plaza?['oW','oS','AD']:['oW','oS'],iNE:['BA','oHG','oGG','BD'],iGG:['oNE','BA','BD'],iHG:['oNE','BA','BD'],AB:['oHG','oGG','oNE'],iNW:['DA','DA2'],AD:['oNW'],BD:['oNW']};
+ // 逆向機車：只有三角島北側是單行道
+ const WW=cfg.wrong>0&&!!E.BD;
+ if(WW){add('wBD',off(rev(bd),2.4),'D','B',0,'BD');T.iNW=[...T.iNW,'wBD'];T.wBD=['oNE','oHG','oGG']}
+ const C={};
+ // 移除三角島時，各轉向沿原路段走廊通過大路口
+ const wp=(l,a,b,back,d)=>{let p=cut(LINKS[l],a,b);if(back)p=rev(p);return off(p,d).filter((q,i,z)=>i%3==1||i==z.length-1)};
+ const VIA=open?{'iW>oNE':['AB',12,2],'iW>oHG':['AB',12,12],'iS>oNE':['AB',14,2],'iS>oHG':['AB',14,12],'iNE>oW':['AB',10,4,1],'iNE>oS':['AB',14,4,1],'iGG>oW':['AB',10,10,1],'iGG>oS':['AB',14,10,1],'iW>oNW':['AD',12,8],'iS>oNW':['AD',6,8],'iNW>oS':['AD',6,8,1],'iNW>oW':['AD',12,8,1],'iNE>oNW':['BD',8,8],'iGG>oNW':['BD',2,8],'iNW>oNE':['BD',6,8,1],'iNW>oHG':['BD',12,8,1],'iHG>oW':['AB',10,14,1],'iHG>oS':['AB',14,14,1],'iHG>oNW':['BD',12,8],'iW>oGG':['AB',12,8],'iS>oGG':['AB',14,8],'iNW>oGG':['BD',8,8,1]}:{};
+ const chai=p=>{for(let k=0;k<3;k++){const o=[p[0]];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}o.push(p[p.length-1]);p=o}return p};
+ for(const a in T)for(const b of T[a]){if(!E[a]||!E[b])continue;
+  const p=E[a].pts,q=E[b].pts,p0=p[p.length-1],p1=q[0],e0=p[p.length-2],e1=q[1];
+  const l0=Math.hypot(p0[0]-e0[0],p0[1]-e0[1]),l1=Math.hypot(e1[0]-p1[0],e1[1]-p1[1]),d0=[(p0[0]-e0[0])/l0,(p0[1]-e0[1])/l0],d1=[(e1[0]-p1[0])/l1,(e1[1]-p1[1])/l1];
+  const h=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])*.42,pts=[];
+  for(let i=0;i<=14;i++){const t=i/14,u=1-t,f=k=>u*u*u*p0[k]+3*u*u*t*(p0[k]+d0[k]*h)+3*u*t*t*(p1[k]-d1[k]*h)+t*t*t*p1[k];pts.push([f(0),f(1)])}
+  const via=VIA[a+'>'+b];if(via){const m=wp(via[0],via[1],via[2],via[3],via[0]=='AB'?2.6:1.9);pts.splice(0,pts.length,...chai([p0,[p0[0]+d0[0]*3,p0[1]+d0[1]*3],...m,[p1[0]-d1[0]*3,p1[1]-d1[1]*3],p1]))}
+  const dot=d0[0]*d1[0]+d0[1]*d1[1],crs=d0[0]*d1[1]-d0[1]*d1[0];
+  C[a+'>'+b]={id:a+'>'+b,a,b,node:E[a].to,pts,L:plen(pts),v0:(via?(dot>.2?8.5:7):dot>.75?7.5:dot>.2?6:4.8)*vs,left:crs<-.45&&dot<.75,conf:{},lastOut:{}};
+ }
+ for(const i in C){C[i].sm=[];for(let q=0;q<=C[i].L;q+=.8)C[i].sm.push(at(C[i].pts,q))}
+ for(const i in C)for(const j in C){const x=C[i],y=C[j];if(i==j||x.node!=y.node||x.a==y.a)continue;
+  let s0=1e9,s1=-1;for(let n=0;n<x.sm.length;n++){const p=x.sm[n],s=n*.8;for(const q of y.sm){const dx=p[0]-q[0],dy=p[1]-q[1];if(dx*dx+dy*dy<5.29){s0=Math.min(s0,s);s1=Math.max(s1,s);break}}}
+  if(s1>=0)x.conf[j]=[s0,s1];
+ }
+ // 同一車道分出的轉向，共用前段的長度
+ const SH0={};for(const i in C)for(const j in C)if(i!=j&&C[i].a==C[j].a){let n=0;const x=C[i].sm,y=C[j].sm;while(n<x.length&&y.some(q=>Math.hypot(q[0]-x[n][0],q[1]-x[n][1])<1.9))n++;SH0[i+j]=Math.max(2.5,n*.8)}
+ const El=id=>E[id]||C[id];
+ // 路徑：最短允許路徑
+ const routes={};
+ const path=(from,to,ww)=>{const Q=[{e:from,L:0,p:[from]}],seen={};
+  while(Q.length){Q.sort((a,b)=>a.L-b.L);const c=Q.shift();if(c.e==to)return c.p;if(seen[c.e])continue;seen[c.e]=1;
+   for(const b of T[c.e]||[])if(E[b]&&C[c.e+'>'+b]&&(b[0]!='w'||b==ww||b==to))Q.push({e:b,L:c.L+E[b].L+C[c.e+'>'+b].L,p:[...c.p,c.e+'>'+b,b]})}};
+ for(const o of ARM_IN)for(const d of ARM_OUT){if(o==d||(o=='GG'&&d=='HG')||(o=='HG'&&d=='GG'))continue;const p=path('i'+o,'o'+d);if(p)routes[o+d]=p}
+ const wr=[];if(WW){for(const[a,b,w]of[['iNW','oNE','wBD'],['iNW','oHG','wBD'],['iNW','oGG','wBD']]){const p=path(a,b,w);if(p&&p.some(x=>/^w[A-Z]+$/.test(x)))wr.push(p)}}
+ // 行穿線： [link, 距路口, 時相, 權重]
+ // 光明路北側的行穿線在溫泉路口，屬下一個路口，不納入；W、AB 有庇護島
+ const CWS=[['W',12.5,[2],1.2],['S',12.5,[3,1],1.3],['AB',-11.5,[3],1.4],['GG',12,[1,2],1.3],['HG',11.5,[1,2],1.3],['BD',12,[2],1],['NW',11,[3,1],.9]];
+ const cws=[];
+ for(const[k,d,ph,w]of CWS){if((plaza&&k=='BD')||(open&&['AB','BD'].includes(k)))continue;
+  const lp=LINKS[k],LL=plen(lp),c=at(lp,d>0?d:LL+d),W=CWL[k]-(sc.bulb&&k!='NE'?1.5:0)-(ring&&k=='AB'?3.5:0),cw={ref:k=='W'||(k=='AB'&&!ring),free:!ph.length||(plaza&&k=='NW'),i:cws.length,k,c,W,ph,w,lanes:[],peds:[]};
+  for(const e of Object.values(E))if(e.link==k){let b=1e9,bs=0;for(let s=0;s<=e.L;s+=.25){const p=at(e.pts,s),z=Math.abs((p[0]-c[0])*c[2]+(p[1]-c[1])*c[3]);if(z<b&&Math.hypot(p[0]-c[0],p[1]-c[1])<6){b=z;bs=s}}
+   const p=at(e.pts,bs),u=(p[0]-c[0])*-c[3]+(p[1]-c[1])*c[2];const z={s:bs,u,cw,e};e.cw.push(z);cw.lanes.push(z)}
+  cws.push(cw)}
+ for(const e of Object.values(E)){const near=e.cw.find(z=>e.to&&e.L-z.s<9);e.stop=near?near.s-2.6:e.L-.8}
+ for(const k in STOPS){const e=E[k],q=P(STOPS[k][1],STOPS[k][2]);let b=1e9,bs=0;for(let z=0;z<=e.L;z+=.5){const p=at(e.pts,z),d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<b){b=d;bs=z}}
+  if(!e.to){for(const z of e.cw)bs=Math.max(bs,z.s+13);if(sc.mv&&bs<35)bs+=30}e.bs=bs}
+ const cwW=cws.reduce((a,c)=>a+c.w,0);
+ // 號誌
+ // 三個小路口協調：1 光明路直行；2 中央路放行，南來車直通光明路北；3 公館路放行，直通分局前
+ const G=open?{1:['iW','iNE'],2:['iS','iNW'],3:['iGG','iHG'],4:[]}:{1:['iW','BA','iNE','AB','BD'],2:['iS','DA','DA2','iNE','AB','iNW','AD'],3:['iW','BA','iGG','iHG','BD'],4:[]};
+ const NP=pedPh?4:3,pedG=pedPh?15:0,gT=Math.max(36,cfg.cycle-15-(pedPh?18:0));
+ const q1=open?.62:.4,SH={1:(1-cfg.split)*q1,2:cfg.split,3:(1-cfg.split)*(1-q1)};
+ const sig={ph:1,st:'G',t:0,idle:0},dur=()=>sig.ph==4?pedG:Math.max(7,Math.round(gT*SH[sig.ph])),nx=()=>sig.ph%NP+1;
+ const green=id=>{if(!sigOn||(plaza&&E[id].to=='D'))return true;const on=G[sig.ph].includes(id);return sig.st=='G'?on:on&&(G[nx()].includes(id)||sig.st=='Y')};
+ const holds=id=>G[sig.ph].includes(id)&&G[nx()].includes(id);
+ const walkRem=c=>{if(sig.st!='G')return pedPh?0:(c.ph.includes(sig.ph)&&c.ph.includes(nx())?12:0);if(pedPh)return sig.ph==4?dur()-sig.t+2:0;if(!c.ph.includes(sig.ph))return 0;return dur()-sig.t+4+(c.ph.includes(nx())?10:0)};
+ let pid=0;const V=[],vq={},ex=[];for(const a of ARM_IN)vq[a]=[];
+ const st={t:0,arr:0,done:0,tts:0,fft:0,pedN:0,pedWait:0,pedLong:0,confP:0,confV:0,hold:0,stops:0,wrong:0,ran:0,pedRan:0,vio:0,qs:[],armD:{}};
+ for(const a of ARM_IN)st.armD[a]=[0,0];
+ const marks=[];let warm=cfg.warm||0,rec=()=>st.t>=warm,uid=0;
+ // 到達序列（所有方案共用同一組亂數）
+ const next={},outW={W:.8,NW:1.2,S:1.15,NE:1.15,GG:.6,HG:.6};
+ for(const a of ARM_IN)next[a]=0;
+ const armR={};ARM_IN.forEach((a,i)=>armR[a]=rng(cfg.seed*1009+i*97+1));
+ const expo=(r,h)=>-Math.log(1-r()*.9999)*3600/Math.max(h,.001);
+ for(const a of ARM_IN)next[a]=expo(armR[a],cfg.arms[a]);
+ let nextPed=expo(Rp,cfg.ped);
+ // 參考自由流時間：以現況路徑長度估計，讓繞路也算進延滯
+ const refFFT=(o,d)=>{const f=(REF[o+d]||0);return f};
+ function spawn(a){const r=armR[a];let tot=0;for(const d of ARM_OUT)if(routes[a+d])tot+=outW[d];let x=r()*tot,d0;for(const d of ARM_OUT)if(routes[a+d]){x-=outW[d];if(x<=0){d0=d;break}}
+  const k=r(),ty=k<cfg.moto?'m':'c',len=ty=='m'?2:ty=='b'?10.5:4.5,z=r();
+  vq[a].push({id:++uid,a,d:d0||'S',ty,len,w:ty=='m'?.8:ty=='b'?2.5:1.85,col:z,lat:ty=='m'?(uid%2?.75:-.6):0,route:routes[a+(d0||'S')],i:0,s:0,v:0,vf:.88+.24*r(),y:{},born:st.t,cnt:rec()});
+  if(rec()){st.arr++;st.fft+=refFFT(a,d0||'S')}}
+ const BA=['W','NW','S','NE'],Rbus=rng(cfg.seed*52361+7);let nextBus=expo(Rbus,cfg.bus||0);
+ function spawnBus(){const a=BA[Math.floor(Rbus()*4)],o=BA.filter(x=>x!=a),d=o[Math.floor(Rbus()*3)],rt=routes[a+d],y1=Rbus(),y2=Rbus(),y3=.6+Rbus()*.8,y4=.6+Rbus()*.8,dw={};
+  if(cfg.dwell>0){if(E['i'+a].bs&&y1<.85)dw['i'+a]=cfg.dwell*y3;if(E['o'+d].bs&&y2<.85)dw['o'+d]=cfg.dwell*y4}
+  vq[a].push({id:++uid,a,d,ty:'b',len:10.5,w:2.5,col:0,lat:0,route:rt,i:0,s:0,v:0,vf:.95,y:{},born:st.t,cnt:rec(),dwl:dw});if(rec()){st.arr++;st.fft+=refFFT(a,d)}}
+ const Rw=rng(cfg.seed*15485863%2147483647+3);let nextW=expo(Rw,cfg.wrong||0);
+ function spawnWrong(){const rt=wr[Math.floor(Rw()*wr.length)],y=Rw();if(!rt)return;const v={id:++uid,a:rt[0].slice(1),d:'',ty:'m',len:2,w:.8,col:y,lat:0,route:rt,i:0,s:0,v:6,vf:.9+.2*y,y:{},born:st.t,cnt:false,ww:1};if(rec())st.wrong++;vq[v.a].push(v)}
+ // 是否為會闖紅燈的駕駛（每個路口各自決定）；逆向車看不到號誌，一律自行找空檔
+ const runner=(v,id)=>id[0]=='w'||(cfg.red>0&&((v.rr??={})[id]??=rng(cfg.seed*6151+v.id*389+id.charCodeAt(0)*7+id.charCodeAt(1)*31)()<cfg.red));
+ const by={};
+ function index(){for(const k in by)by[k].length=0;for(const v of V)(by[v.route[v.i]]||(by[v.route[v.i]]=[])).push(v);for(const k in by)by[k].sort((a,b)=>b.s-a.s)}
+ const sib={};for(const c in C)(sib[C[c].a]||(sib[C[c].a]=[])).push(c);
+ function pedThreat(z,v,dist){ // 是否需為行人停車
+  const eta=v.v>.5?dist/v.v:3,comp=!v.vio&&!v.ww&&!(E[v.route[v.i]]&&runner(v,v.route[v.i])&&sigOn&&!green(v.route[v.i]))&&(v.y[z.cw.i]??=(rng(cfg.seed*7907+v.id*131+z.cw.i*17)()<yieldRate));let stop=false;
+  for(const p of z.cw.peds){if(z.cw.ref&&(p.half?z.u*p.dir<0:z.u*p.dir>0))continue;if(p.st=='c'){const g=(z.u-p.u)*p.dir;if(g<(comp?-1.8:-1.5))continue;if(comp?g<Math.min(6.5,3.4+p.sp*eta):g<2.1)stop=true}
+   else if((p.st=='w'||p.st=='m')&&comp&&(!sigOn||z.cw.free)&&dist<16&&p.wait>.4&&(p.dir>0?z.u<1:z.u>-1||z.cw.lanes.length==1||true))stop=true}
+  return stop}
+ function room(out,v){const e=E[out];if(!e.to&&!e.cw.length)return true;let r=e.L+(e.to?0:20);const l=by[out];if(l&&l.length){const z=l[l.length-1];r=z.s-z.len+(z.v>2.5?z.v*1.3:0)}
+  for(const c in C)if(C[c].b==out)for(const o of by[c]||[])r-=o.len+1.5;for(const o of V)if(o.g&&o!=v&&E[o.route[o.i]]&&C[o.route[o.i+1]].b==out)r-=o.len+1.5;return r>=v.len+1.2}
+ function step(dt){
+  st.t+=dt;const t=st.t;
+  for(const a of ARM_IN)while(next[a]<=t){spawn(a);next[a]+=expo(armR[a],cfg.arms[a])}
+  while(nextBus<=t){spawnBus();nextBus+=expo(Rbus,cfg.bus)}
+  while(nextW<=t){spawnWrong();nextW+=expo(Rw,cfg.wrong)}
+  while(nextPed<=t){nextPed+=expo(Rp,cfg.ped);let x=Rp()*cwW0,c=null;for(let i=0;i<CW_ALL.length;i++){x-=CWS[i][3];if(x<=0){const k=CWS[i][0];c=cws.find(q=>q.k==(open?{AB:'HG',BD:'NW'}[k]||k:plaza&&k=='BD'?'NW':k));break}}const dir=Rp()<.5?1:-1,sp=.85+Rp()*.55,side=Rp()<.5?1:-1,la=(Rp()-.5)*2.6;if(c)c.peds.push({st:'a',r:9,u:-dir*(c.W/2+.7),dir,sp,side,la,wait:0,cnt:rec(),rl:cfg.pedRed>0&&rng(cfg.seed*2741+(++pid)*613)()<cfg.pedRed})}
+  if(sigOn){sig.t+=dt;
+   if(sig.st=='G'){let busy=true;if((cfg.act||sc.act)&&sig.ph<4&&sig.t>7){busy=false;for(const v of V){const e=E[v.route[v.i]];if(e&&e.to&&green(e.id)&&!holds(e.id)&&e.L-v.s<28){busy=true;break}}sig.idle=busy?0:sig.idle+dt}
+    if(sig.t>=dur()||((cfg.act||sc.act)&&sig.idle>1.5)){sig.st=sig.ph==4?'R':'Y';sig.t=0;sig.idle=0}}
+   else if(sig.st=='Y'&&sig.t>=3){sig.st='R';sig.t=0}
+   else if(sig.st=='R'&&sig.t>=(sig.ph==4?3:2)){sig.st='G';sig.t=0;sig.ph=nx()}}
+  index();
+  for(const a of ARM_IN){const q=vq[a];if(q.length){const l=by['i'+a],z=l&&l[l.length-1],v=q[0];if(!z||z.s-z.len>v.len*.3+3){q.shift();v.v=z?Math.min(z.v,8):8;V.push(v);(by['i'+a]||(by['i'+a]=[])).push(v)}
+    if(rec())for(const v of q)if(v.cnt){st.tts+=dt;st.armD[a][0]+=dt}}}
+  // 路口通行權
+  const req=[];
+  for(const k in E){const e=E[k];if(!e.to)continue;for(const v of by[k]||[]){if(v.g)continue;const d=e.stop-v.s;const circ=ring&&(k=='AB'||k=='DA'||k=='BD');const free=plaza&&e.to=='D';
+    const rd=free?25:sigOn?26:circ?20:ring?9:5.5,run=runner(v,k);if(d<(run?26:rd)){v.ra??=t;req.push([v,e,circ,d])}break}}
+  const yl=q=>!ring&&!sigOn&&q[1].id=='BD'; // 三角島北側出口有讓路標線
+  req.sort((a,b)=>(b[2]-a[2])||(yl(a)-yl(b))||a[0].ra-b[0].ra);
+  const waiting=[];
+  for(const[v,e,circ,d]of req){const cid=v.route[v.i+1],c=C[cid];let ok=true;
+   const legal=e.id[0]!='w'&&(!sigOn||(green(e.id)&&!(sig.st=='Y'&&!holds(e.id)&&!(plaza&&e.to=='D')&&d>v.v*v.v/6)));
+   if(runner(v,e.id)&&(!legal||(!sigOn&&d>1&&!(plaza&&e.to=='D')))){ // 違規：只看會不會當場撞上
+     if(!room(c.b,v))continue;const sp=Math.max(v.v,3.5);let hit=false;
+     const chk=(o,j,base)=>{const[m0,m1]=c.conf[j],[n0,n1]=C[j].conf[cid],ov=Math.max(o.v,1),a=(d+m0)/sp,b=(d+m1+v.len)/sp,x=(base+n0)/ov,y=(base+n1+o.len)/ov;if(y>0&&a<y+.3&&b>x-.3)hit=true};
+     for(const j in c.conf){for(const o of by[j]||[])chk(o,j,-o.s);const s=E[C[j].a];for(const o of by[s.id]||[])if(o.g&&o.route[o.i+1]==j)chk(o,j,s.L-o.s)}
+     if(!hit){v.g=1;v.gt=t;v.vio=1;if(rec()&&!v.ww)st.ran++}continue}
+   if(sigOn&&!green(e.id))ok=false;
+   else if(sigOn&&sig.st=='Y'&&!holds(e.id)&&!(plaza&&e.to=='D')&&d>v.v*v.v/6)ok=false;
+   if(ok)for(const j in c.conf){for(const o of by[j]||[])if(o.s-o.len<C[j].conf[cid][1]+.3){const far=c.conf[j][0];if(far>15&&o.v>2.5&&(C[j].conf[cid][1]+1-o.s+o.len)/o.v+1<(far+d)/c.v0)continue;ok=false;break}if(!ok)break;
+     for(const o of V)if(o.g&&o.route[o.i+1]==j&&E[o.route[o.i]]){ok=false;break}if(!ok)break}
+   if(ok&&!sigOn)for(const w of waiting)if(c.conf[w[1]]&&t-w[0].ra>(ring?14:5)){ok=false;break}
+   if(ok&&sigOn&&c.left&&t-v.ra<8){ // 左轉讓對向直行
+     for(const j in c.conf){if(C[j].left)continue;const s=E[C[j].a];if(!green(s.id))continue;for(const o of by[s.id]||[])if(o.route[o.i+1]==j&&s.stop-o.s<v.v*0+22&&s.stop-o.s>-4){ok=false;break}if(!ok)break}}
+   if(ok&&!ring&&!sigOn&&e.id=='BD'&&E.AD)for(const o of by.AD||[])if(E.AD.stop-o.s<Math.max(5,o.v*2)&&(o.v>1||t-v.ra<12)){ok=false;break}
+   if(ok&&ring&&!circ){let n=0;for(const k of['AB','DA','BD'])n+=(by[k]||[]).reduce((q,o)=>q+(o.len>3?1:.5),0);for(const cc in C)if(/^(AB|DA|BD)>/.test(cc)||/>(AB|DA|BD)$/.test(cc))n+=(by[cc]||[]).length*.7;if(n>8&&/>(AB|DA|BD)$/.test(cid))ok=false;
+     for(const k of['AB','DA','BD'])if(ok&&E[k].to==e.to)for(const o of by[k]||[]){const cc=o.route[o.i+1];if(c.conf[cc]&&E[k].stop-o.s<Math.max(6,o.v*2.2)&&(o.v>1||t-v.ra<20)){ok=false;break}}}
+   if(!room(c.b,v))continue; // 出口沒空間：不進路口，也不佔順位
+   if(ok){v.g=1;v.gt=t}else waiting.push([v,cid])}
+  // 停靠中的公車：機車可從旁通過；汽車等對向有空檔才繞過
+  const skip=(v,o)=>{if(!o.dw)return false;if(sc.bay||v.ty=='m')return true;if(v.ov==o.id)return true;if(v.ty=='b')return false;
+   const id=o.route[o.i],e=E[id];if(!e||v.route[v.i]!=id||o.s-o.len-v.s>9)return false;v.bw=(v.bw||0)+dt;if(v.bw<1.5)return false;
+   if(e.to&&e.stop-o.s<10)return false;for(const x of by[id])if(x!=o&&x.s>o.s&&x.s-x.len<o.s+6.5)return false;
+   for(const x of V)if(x.ov==o.id&&x.s-x.len<o.s+3)return false;
+   const op=E[(e.to?'o':'i')+e.arm];if(!op||op==e)return false;for(const x of by[op.id]||[]){const m=op.L-x.s;if(m>o.s-14&&m<o.s+48)return false}v.ov=o.id;v.bw=0;return true};
+  // 逆向會車：雙方減速，與汽車或公車錯身計為一次近距離交會
+  if(WW){for(const v of V)v.face=0;for(const[w,o0]of[['wBD','BD']])if(E[w]&&E[o0])for(const v of by[w]||[])for(const o of by[o0]||[]){const g=E[o0].L-o.s-v.s;if(g>0&&g<14)v.face=o.face=1;if(g<=0&&g+(v.v+o.v)*dt>0&&o.ty!='m'){if(rec()){st.confV++;st.vio++}const q=at(E[w].pts,v.s);marks.push([q[0],q[1],t,'v']);if(marks.length>400)marks.shift()}}}
+  // 車輛運動
+  for(const v of V){const id=v.route[v.i],e=El(id),l=by[id],me=l.indexOf(v);let v0=e.v0*v.vf*(v.ww?.75:1);if(v.face)v0=Math.min(v0,4.5);let gap=1e9,dv=0;
+   const lead=(o,d)=>{const g=d-(v.ty=='m'&&o.ty=='m'&&o.lat!=v.lat?-.6:o.len);if(g<gap){gap=g;dv=v.v-o.v}};
+   for(let n=me-1;n>=0;n--)if(!skip(v,l[n])){lead(l[n],l[n].s-v.s);break}
+   if(v.ov){const o=l.find(o=>o.id==v.ov);if(!o||v.s-v.len>o.s+1)v.ov=0;else v0=Math.min(v0,6.5)}
+   let ahead=e.L-v.s;
+   if(!E[id])for(const s of sib[e.a])if(s!=id)for(const o of by[s]||[])if((o.s>v.s||(o.s==v.s&&o.id<v.id))&&o.s-o.len<SH0[s+id])lead(o,o.s-v.s);
+   for(let k=v.i+1;k<v.route.length&&ahead<42&&(gap>1e8);k++){const n=v.route[k],q=El(n),z=by[n];if(z)for(let n=z.length-1;n>=0;n--)if(!skip(v,z[n])){lead(z[n],ahead+z[n].s);break}
+     if(!E[n])for(const s of sib[q.a])if(s!=n)for(const o of by[s]||[])if(o.s-o.len<SH0[s+n])lead(o,ahead+o.s);
+     if(!E[n]&&ahead>0){v0=Math.min(v0,Math.sqrt(q.v0*q.v0+4*ahead))}ahead+=q.L}
+   let stopD=1e9;
+   if(E[id]&&e.to&&!v.g){stopD=Math.max(.05,e.stop-v.s);if(e.stop-v.s<-1)stopD=.05}
+   if(e.conf)for(const j in e.conf){const a=e.conf[j][0]-v.s-1.5;if(a<0||a>25)continue;for(const o of by[j]||[])if(o.gt<v.gt&&o.s-o.len<C[j].conf[id][1]){const clr=(C[j].conf[id][1]+1-o.s+o.len)/Math.max(o.v,.2);if(a/Math.max(v.v,1)<clr)stopD=Math.min(stopD,Math.max(a,.05))}}
+   if(v.dwl){let b=-v.s;for(let k=v.i;k<v.route.length&&b<30;k++){const n=v.route[k],q=El(n);if(v.dwl[n]>0){const d=b+q.bs;if(d>-2&&d<45)stopD=Math.min(stopD,Math.max(d,.05));
+     if(k==v.i&&d<1.6&&v.v<.4){v.dw=1;v.dwl[n]-=dt;if(v.dwl[n]<=0){v.late=(v.late||0)+dt;const side=V.some(o=>o!=v&&(o.ov==v.id||(!sc.bay&&o.ty=='m'&&o.route[o.i]==n&&o.s>v.s-v.len-1&&o.s<v.s+1)));if(side&&v.late<6)v.dwl[n]=.01;else{v.dw=0;v.late=0;if(rec())st.stops++}}}}b+=q.L}}
+   // 行人
+   let base=-v.s;for(let k=v.i;k<v.route.length&&base<24;k++){const q=El(v.route[k]);if(q.cw)for(const z of q.cw){const d=base+z.s-1.9;if(d<-.6||d>24)continue;if(v.v*v.v/(2*Math.max(d,.1))>5.5&&v.v>1)continue;if(pedThreat(z,v,Math.max(d,.1)))stopD=Math.min(stopD,Math.max(d,.05))}base+=q.L}
+   const T=v.ty=='m'?.7:1,s0=v.ty=='m'?.9:1.6,A=v.ty=='b'?1.2:2.2,b=2.6;
+   const f=(g,d)=>{const s=s0+Math.max(0,v.v*T+v.v*d/(2*Math.sqrt(A*b)));const q=s/Math.max(g,.1);return q*q};
+   let I=0;if(gap<1e8)I=f(gap,dv);if(stopD<60){const s=.3+Math.max(0,v.v*.5+v.v*v.v/(2*Math.sqrt(A*b)));const q=s/Math.max(stopD,.1);I=Math.max(I,q*q)}
+   let acc=A*(1-Math.pow(v.v/Math.max(v0,.5),4)-I);acc=Math.max(-7,acc);v.acc=acc;v.nv=Math.max(0,v.v+acc*dt);if(gap<.35)v.nv=0;if(stopD<=.1)v.nv=0;
+  }
+  for(let n=V.length-1;n>=0;n--){const v=V[n];v.v=v.nv;const s0=v.s;v.s+=v.v*dt;let id=v.route[v.i],e=El(id);
+   if(v.cnt&&rec()){st.tts+=dt;st.armD[v.a][0]+=dt}
+   if(e.cw)for(const z of e.cw)if(s0<z.s-1&&v.s>=z.s-1)for(const p of z.cw.peds)if(p.st=='c'&&!(z.cw.ref&&(p.half?z.u*p.dir<0:z.u*p.dir>0))){const g=(z.u-p.u)*p.dir;if(g>-1.7&&g<3.2){if(rec()){st.confP++;if(v.vio||v.ww||p.red)st.vio++}const q=at(e.pts,z.s);marks.push([q[0],q[1],t,'p']);if(marks.length>400)marks.shift();break}}
+   if(e.conf){for(const j in e.conf){const[a,b]=e.conf[j];if(s0<a&&v.s>=a||(s0==0&&a==0)){const lo=C[j].lastOut[id];if(((lo!=null&&t-lo<PET)||(by[j]||[]).some(o=>C[o.route[o.i]]===C[j]&&o.s>C[j].conf[id][0]&&o.s-o.len<C[j].conf[id][1]))&&!v.cc){v.cc=1;if(rec()){st.confV++;if(v.vio||v.ww||C[j].lv?.[id]||(by[j]||[]).some(o=>o.vio||o.ww))st.vio++}const q=at(e.pts,a);marks.push([q[0],q[1],t,'v']);if(marks.length>400)marks.shift()}}
+     if(s0-v.len<b&&v.s-v.len>=b){e.lastOut[j]=t;(e.lv??={})[j]=v.vio||v.ww}}}
+   while(v.s>=e.L){if(v.i==v.route.length-1){V.splice(n,1);if(v.cnt){st.done++;st.armD[v.a][1]++}break}v.s-=e.L;if(E[id])v.g=0,v.ra=undefined;else{for(const j in e.conf)if(e.conf[j][1]>e.L-v.len-1){e.lastOut[j]=t;(e.lv??={})[j]=v.vio||v.ww}v.cc=0;v.vio=0}v.i++;id=v.route[v.i];e=El(id)}
+  }
+  // 直接計算被停靠公車擋住的後車（連續停等者，含排進路口內的車）
+  if(rec())for(const b of V)if(b.dw){const id=b.route[b.i];let end=b.s-b.len;for(const v of by[id]||[])if(v!=b&&!v.ov&&v.s<=b.s-b.len+.5&&v.route[v.i]==id){if(end-v.s>9||v.v>1.5)break;st.hold+=dt;end=v.s-v.len}
+    if(end<9)for(const c in C)if(C[c].b==id)for(const v of by[c]||[])if(v.v<1&&C[c].L-v.s+end<18)st.hold+=dt}
+  index(); // 車輛移動後重新登錄位置，行人才看得到剛駛入出口的車
+  // 行人運動
+  for(const c of cws){const rem=sigOn?walkRem(c):0,sigCw=sigOn&&!c.free;
+   for(let i=c.peds.length-1;i>=0;i--){const p=c.peds[i];
+    if(p.st=='a'){p.r-=p.sp*dt;if(p.r<=0){p.st='w';p.r=0}}
+    else if(p.st=='w'||p.st=='m'){p.wait+=dt;if(p.cnt&&rec())st.pedWait+=dt;let go=true;const LN=c.ref?c.lanes.filter(z=>p.st=='m'?z.u*p.dir>0:z.u*p.dir<0):c.lanes,LEN=c.ref?c.W/2+.7:c.W;
+     if(sigCw&&!(p.rl&&p.wait>2&&rem<=LEN/p.sp+1)){go=rem>LEN/p.sp+1;if(go)for(const z of LN){for(const[o,d]of approach(z))if(d>-1&&o.v>1.3&&d/o.v<1.8){go=false;break}if(!go)break}}
+     else if(p.wait<1.2)go=false;
+     else{const need=p.wait>18?1.9:p.wait>8?2.6:3.4;for(const z of LN){for(const[o,d]of approach(z)){if(d<-1)continue;if(o.v<1.3&&d>.6)continue;const tt=d/Math.max(o.v,.3),reach=((z.u-p.u)*p.dir+1.6)/p.sp;if(tt<need+Math.max(0,reach-2.2)*.6){go=false;break}}if(!go)break}}
+     if(go){p.st='c';if(sigCw&&rem<=LEN/p.sp+1){p.red=1;if(rec())st.pedRan++}if(p.cnt&&!p.half){st.pedN++;if(p.wait>30)st.pedLong++}}}
+    else if(p.st=='c'){p.u+=p.dir*p.sp*dt*(sigCw?1.1:1);if(c.ref&&!p.half&&p.u*p.dir>=0){p.half=1;p.st='m';p.u=0;continue}if(p.u*p.dir>c.W/2+.7){p.st='d';p.r=0}}
+    else{p.r+=p.sp*dt;if(p.r>9)c.peds.splice(i,1)}}}
+  // 回堵長度
+  if(rec()&&Math.floor(t/5)!=Math.floor((t-dt)/5)){let m=0;for(const a of ARM_IN){const e=E['i'+a];let q=0,prev=e.stop;for(const v of by['i'+a]||[]){if(v.i==0&&v.v<2.2&&prev-v.s<16){q=e.stop-v.s+v.len;prev=v.s-v.len}else if(v.v>=2.2&&q==0&&e.stop-v.s<10)prev=v.s-v.len;else break}q+=vq[a].reduce((s,v)=>s+v.len+1.8,0);m=Math.max(m,q)}st.qs.push(m)}
+ }
+ function*approach(z){for(const o of by[z.e.id]||[])if(o.s<=z.s+1){yield[o,z.s-o.s-1];break}if(z.s<14)for(const c in C)if(C[c].b==z.e.id)for(const o of by[c]||[])yield[o,C[c].L-o.s+z.s-1]}
+ function result(){const n=Math.max(1,st.arr),q=[...st.qs].sort((a,b)=>a-b);let w=0;return{delay:Math.max(0,st.tts/n-st.fft/n),queue:q.length?q[Math.floor(q.length*.95)]:0,pedWait:st.pedWait/Math.max(1,st.pedN),pedLong:st.pedLong/Math.max(1,st.pedN)*100,confP:st.confP/Math.max(1,st.pedN)*1000,confV:st.confV/n*1000,busHold:st.hold/Math.max(1,st.stops),stops:st.stops,vio:st.vio/Math.max(1,st.t-warm)*3600,ran:st.ran,wrong:st.wrong,pedRan:st.pedRan,done:st.done,arr:st.arr,inq:ARM_IN.reduce((s,a)=>s+vq[a].length,0)}}
+ return{walkRem,holds,step,result,V,E,C,cws,sig,st,marks,sigOn,pedPh,ring,plaza,green,El,vq,routes};
+}
+const CW_ALL=new Array(7),cwW0=1.2+1.3+1.4+1.3+1.3+1+.9;
+const REF={};
+{const s=makeSim({scheme:PRESETS[0],arms:{W:0,NW:0,S:0,NE:0,GG:0},ped:0,moto:.5,yield:.6,cycle:90,split:.5,seed:1});
+ for(const k in s.routes)REF[k]=s.routes[k].reduce((a,id)=>a+s.El(id).L/s.El(id).v0,0)}
+function runBatch(cfg,mins,seeds,cb){const o=[];const one=c=>{const s=makeSim(c),n=(mins*60+180)/.2;for(let i=0;i<n;i++)s.step(.2);return s.result()};
+ for(let k=0;k<seeds;k++){const c={...cfg,seed:k+1,warm:180},a=one(c);o.push(a);cb&&cb()}
+ const m={};for(const k in o[0]){const a=o.map(r=>r[k]);m[k]=a.reduce((x,y)=>x+y)/a.length;m[k+'_r']=[Math.min(...a),Math.max(...a)];m[k+'_a']=a}return m}
+
+</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const TIMES={peak:['上班上學尖峰',{W:210,NW:300,S:270,NE:270,GG:160,HG:150,ped:900,bus:60}],school:['放學時段',{W:200,NW:270,S:250,NE:250,GG:155,HG:145,ped:1600,bus:48}],off:['離峰',{W:120,NW:165,S:150,NE:150,GG:90,HG:85,ped:500,bus:30}],hol:['假日逛街',{W:160,NW:215,S:205,NE:245,GG:145,HG:130,ped:1500,bus:36}]};
+const SL=[['W','光明路（西）來車',0,600,10,'輛／時'],['NW','中央北路來車',0,700,10,'輛／時'],['S','中央南路來車',0,700,10,'輛／時'],['NE','光明路（北）來車',0,700,10,'輛／時'],['GG','公館路來車',0,600,10,'輛／時'],['HG','磺港路來車',0,600,10,'輛／時'],['ped','行人穿越',0,3000,50,'人次／時'],['bus','公車（四個方向合計）',0,150,2,'輛／時'],['dwell','公車每站停靠',0,60,5,'秒'],['moto','機車比例',0,90,5,'%'],['yield','駕駛停讓行人',20,100,5,'%'],['red','會闖紅燈的駕駛',0,30,1,'%'],['pedRed','會闖紅燈的行人',0,50,1,'%'],['wrong','逆向機車',0,120,5,'輛／時'],['cycle','號誌週期',60,150,5,'秒'],['split','中央路綠燈占比',25,60,1,'%']];
+const UCK=[['act','感應式號誌：沒車就提早換燈'],['slow','路面抬高、降低車速'],['bulb','再外推路口，進一步縮短穿越距離'],['strict','加強停讓執法（停讓率至少 92%）'],['sch','上下學時段加開行人專用時相'],['bay','公車停靠彎，停靠時不占車道'],['mv','貼近路口的公車站牌外移 30 公尺']];
+let S={v:{...TIMES.peak[1],dwell:20,red:3,pedRed:5,wrong:15,moto:55,yield:65,cycle:90,split:42},time:'peak',c:{vt:250,pt:120,inj:0,lv:1,peak:750,school:250,hol:690,off:4035},ver:4,us:[],ui:0,sc:1,a:'now',b:'act',autoB:1,sp:3};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const U=()=>S.us[S.ui]||S.us[0]||null,BLANK={ctl:'sig',lay:'now',act:0,slow:0,bulb:0,strict:0,sch:0,bay:0,mv:0},MAX=8;
+// 依設定自動產生的核心設定標籤，沒有作用的設定不列
+const tags=u=>{const ring=u.lay=='ring',sig=!ring&&u.ctl!='flash',sch=u.sch&&!ring&&u.ctl!='sigped',t=[];
+ t.push(ring?'單向圓環':sig?(u.act?'感應號誌':'固定號誌'):'閃光號誌');
+ if(u.lay=='plaza')t.push('擴大廣場');if(u.lay=='open')t.push('移除三角島');if(sig&&u.ctl=='sigped')t.push('行人專用時相');if(sch)t.push(!sig&&u.act?'上下學專用時相・感應':'上下學專用時相');
+ for(const[k,n]of[['slow','降速'],['bulb','再外推'],['strict','停讓'],['bay','停靠彎'],['mv','站牌外移']])if(u[k])t.push(n);return t.join('＋')};
+const label=p=>p.tag?`${p.name}（${p.tag}）`:p.name,two=p=>esc(p.name)+(p.tag?`<small>${esc(p.tag)}</small>`:'');
+const own=u=>({...u,tag:tags(u),name:u.name.trim()||'未命名',desc:({flash:u.lay=='ring'?'單向圓環':'無號誌',sig:'三色號誌',sigped:'號誌加行人專用時相'})[u.lay=='ring'?'flash':u.ctl]+({plaza:'、擴大廣場',open:'、移除三角島'}[u.lay]||'')+UCK.filter(k=>u[k[0]]).map(k=>'、'+k[1].split(/[：，（]/)[0]).join('')+'。'});
+const all=()=>[...PRESETS,...S.us.map(own)],get=id=>all().find(p=>p.id==id)||PRESETS[0];
+const eff=p=>p.sch&&S.sc!==0&&p.lay!='ring'?{...p,ctl:'sigped'}:p;
+const cfg=(p,seed,t)=>{const v=t?{...S.v,...TIMES[t][1]}:S.v,o=S.sc;if(t)S.sc=t=='peak'||t=='school'?1:0;const e=eff(p);S.sc=o;return{scheme:e,arms:{W:v.W,NW:v.NW,S:v.S,NE:v.NE,GG:v.GG,HG:v.HG},ped:v.ped,bus:v.bus,dwell:v.dwell,moto:v.moto/100,yield:v.yield/100,red:v.red/100,pedRed:v.pedRed/100,wrong:v.wrong,cycle:v.cycle,split:v.split/100,seed}};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let run=!still,sims={},acc=0,last=0,timer,wk;
+// ---- 動畫 ----
+let VX=-4,VY=1,VW=200;
+const px=(x,y)=>P(x,y),poly=(g,p)=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))};
+function base(cv,sc){const w=cv.clientWidth,h=cv.clientHeight,r=Math.min(2.5,devicePixelRatio||1);cv.width=w*r;cv.height=h*r;const o=document.createElement('canvas');o.width=cv.width;o.height=cv.height;const g=o.getContext('2d'),k=w*r/VW;
+ g.fillStyle='#262d31';g.fillRect(0,0,o.width,o.height);const M=()=>g.setTransform(k,0,0,k,o.width/2-VX*k,o.height/2-VY*k);M();
+ const fill=(p,c)=>{poly(g,p.map(q=>px(...q)));g.closePath();g.fillStyle=c;g.fill()};
+ fill([[365,215],[395,218],[758,552],[738,586],[680,515],[345,245]],'#2f7f86');
+ fill([[495,583],[575,630],[571,690],[515,693],[450,645],[475,603]],'#59636a');
+ fill([[822,602],[1150,787],[1136,812],[808,627]],'#6b5f52');fill([[783,580],[822,602],[808,627],[772,607]],'#3f8f6d');
+ g.lineJoin='round';g.lineCap='round';
+ const lane=[[672,692],[700,745],[760,810],[910,920]].map(q=>px(...q));poly(g,lane);g.strokeStyle='#4b5358';g.lineWidth=4;g.stroke();
+ const links=Object.keys(LINKS).filter(l=>!(sc.lay=='plaza'&&l=='BD'));
+ for(const pass of[0,1])for(const l of links){poly(g,l=='AD'?cut(LINKS.AD,2,5):LINKS[l]);g.lineCap=l=='AD'?'butt':'round';const W=WIDTH[l]-(sc.lay=='ring'&&(l=='AB'||l=='AD')?2.5:0);g.lineWidth=W+(pass?0:3.6);g.strokeStyle=pass?'#454d53':'#6d777d';g.stroke();if(l=='AB'){poly(g,[P(750,612),P(788,560)]);g.lineWidth=pass?10:13.6;g.stroke()}}
+ for(const l of links){poly(g,LINKS[l]);g.lineWidth=l=='AB'?9:6.5;g.strokeStyle='#454d53';if(l!='W'&&l!='S')g.stroke()}
+ const op=sc.lay=='open';if(op)fill([[594,600],[600,590],[750,596],[772,560],[800,575],[765,628],[640,738],[604,738]],'#454d53');
+ if(!op)fill(sc.lay=='plaza'?[[622,606],[738,604],[735,614],[626,696]]:[[632,636],[690,634],[678,648],[632,684]],sc.lay=='plaza'?'#b48a5a':'#5f9b57');
+ if(sc.slow){for(const n of[[610,728,8],[600,605,7],[768,588,11]]){const q=P(n[0],n[1]);g.beginPath();g.arc(q[0],q[1],n[2],0,7);g.fillStyle='rgba(176,112,80,.35)';g.fill()}}
+ g.lineCap='butt';g.setLineDash([2,2.5]);g.strokeStyle='#c9a63d';g.lineWidth=.3;for(const l of links)if(!(['BD','AD'].includes(l))&&!((op||sc.lay=='ring')&&(l=='AB'||l=='AD'))){poly(g,cut(LINKS[l],15,l=='AB'?15:l=='AD'?14:0));g.stroke()}g.setLineDash([]);
+ const s=sims[cv.id];if(op){g.setLineDash([1.2,2.2]);g.strokeStyle='rgba(233,238,240,.45)';g.lineWidth=.3;for(const k of['iW>oNE','iNE>oW','iNW>oS','iS>oNW','iGG>oNW']){poly(g,s.C[k].pts);g.stroke()}g.setLineDash([])}for(const c of s.cws){const[cx,cy,dx,dy]=c.c;g.strokeStyle='#e9eef0';g.lineWidth=.55;for(let u=-c.W/2+.4;u<c.W/2;u+=1.15){const x=cx-dy*u,y=cy+dx*u;g.beginPath();g.moveTo(x-dx*1.5,y-dy*1.5);g.lineTo(x+dx*1.5,y+dy*1.5);g.stroke()}}
+ for(const k in STOPS){const e=s.E[k],p=at(e.pts,e.bs),b=at(e.pts,Math.max(0,e.bs-11)),w=sc.bay?2.6:0;g.strokeStyle='#ffd84a';g.lineWidth=.35;const n=(q,d)=>[q[0]-q[3]*d,q[1]+q[2]*d];if(sc.bay){poly(g,[n(b,1.6),n(p,1.6),n(p,4.4),n(b,4.4)]);g.closePath();g.fillStyle='#454d53';g.fill()}poly(g,[n(b,-1.4+w),n(p,-1.4+w),n(p,1.5+w),n(b,1.5+w)]);g.closePath();g.stroke()}
+ // 庇護島、既有外推與分局前車道線（2025 年 3 月街景）
+ for(const c of s.cws)if(c.ref){const[cx,cy,dx,dy]=c.c;g.save();g.translate(cx,cy);g.rotate(Math.atan2(dy,dx));g.fillStyle='#3f8f6d';g.fillRect(-2.4,-.85,4.8,1.7);g.fillStyle='#ff9d2e';for(const x of[-2.4,2.4])for(const y of[-.6,.6]){g.beginPath();g.arc(x,y,.35,0,7);g.fill()}g.restore()}
+ if(!op){const e=off(cut(LINKS.AB,7,6),5.5);g.lineCap='round';poly(g,e);g.strokeStyle='#3f8f6d';g.lineWidth=1.8;g.stroke();g.lineCap='butt';g.fillStyle='#ff9d2e';e.forEach((q,i)=>{if(i%3==1){const o=off([q],-1.1)[0];g.beginPath();g.arc(o[0],o[1],.32,0,7);g.fill()}});
+  if(sc.lay!='ring'){const m=(d,c,ds)=>{g.setLineDash(ds);poly(g,off(cut(LINKS.AD,9,7),d));g.strokeStyle=c;g.lineWidth=.3;g.stroke();g.setLineDash([])};m(1.7,'#c9a63d',[]);m(-1.75,'#dfe5e8',[1.5,1.5])}}
+ // 三角島北側出口的讓路標線（現有路型都畫；三色號誌運作時以燈號為準）
+ if(sc.lay=='now'){const p=at(LINKS.BD,plen(LINKS.BD)-11.5);g.save();g.translate(p[0],p[1]);g.rotate(Math.atan2(p[3],p[2]));g.strokeStyle='#fff';g.lineWidth=.4;g.beginPath();g.moveTo(-2.2,0);g.lineTo(1,-1.3);g.lineTo(1,1.3);g.closePath();g.stroke();g.lineWidth=.45;g.setLineDash([.8,.5]);for(const x of[2.2,3]){g.beginPath();g.moveTo(x,-2.8);g.lineTo(x,2.8);g.stroke()}g.setLineDash([]);g.restore()}
+ // 單行箭頭
+ const arrow=(l,d,back)=>{const p=at(LINKS[l],d),a=Math.atan2(p[3],p[2])+(back?Math.PI:0);g.save();g.translate(p[0],p[1]);g.rotate(a);g.fillStyle='#cfd6d9';g.beginPath();g.moveTo(2.2,0);g.lineTo(-.4,1.2);g.lineTo(-.4,.35);g.lineTo(-2.4,.35);g.lineTo(-2.4,-.35);g.lineTo(-.4,-.35);g.lineTo(-.4,-1.2);g.fill();g.restore()};
+ if(sc.lay!='plaza'&&!op)arrow('BD',24);if(sc.lay=='ring'){arrow('AB',24);arrow('AD',19,1)}
+ const fs=Math.max(3.4,12*r/k);g.font='700 '+fs+'px "Noto Sans TC","PingFang TC",sans-serif';g.textBaseline='middle';
+ const T=(t,x,y,al='center',c='#f3f6f7')=>{const q=P(x,y);g.textAlign=al;g.lineWidth=fs*.28;g.strokeStyle='#1c2225';g.strokeText(t,q[0],q[1]);g.fillStyle=c;g.fillText(t,q[0],q[1])};
+ T('光明路',505,762);T('中央北路',535,500,'left');T('中央南路',625,822,'left');T('光明路',842,480,'right');T('公館路',880,582,'left');T('磺港路',850,722,'center');T('中繼市場',960,695,'center','#efe3d3');T('新生巷',735,752,'left','#cfd6d9');T('北投分局',520,650,'center','#dfe5e8');T('磺港溪',620,430,'center','#a8e2e4');{const Q=(k,t,d)=>{const e=s.E[k],p=at(e.pts,Math.max(0,e.bs-5)),q=[p[0]-p[3]*d,p[1]+p[2]*d];g.textAlign='center';g.lineWidth=fs*.28;g.strokeStyle='#1c2225';g.strokeText(t,q[0],q[1]);g.fillStyle='#ffd84a';g.fillText(t,q[0],q[1])};Q('oNW','公車站',10);Q('iW','公車站',10)}
+ if(sc.lay=='plaza')T('廣場',668,628,'center','#fff');
+ return{o,k,r,w}}
+const COL=['#f1f4f5','#cdd4d8','#aab4ba','#ffd84a','#dfe5e8'];
+const sc0=id=>sims[id].p;
+function draw(id){const cv=$(id),s=sims[id];if(!cv.clientWidth)return;if(!s.bg||s.bg.w!=cv.clientWidth)s.bg=base(cv,s.p);const g=cv.getContext('2d'),{o,k}=s.bg;g.setTransform(1,0,0,1,0,0);g.drawImage(o,0,0);g.setTransform(k,0,0,k,o.width/2-VX*k,o.height/2-VY*k);
+ const t=s.st.t;for(const m of s.marks){const a=t-m[2];g.globalAlpha=a<4?1-a/5:.2;g.strokeStyle=m[3]=='p'?'#ff5a3c':'#d18bff';g.lineWidth=.5;g.beginPath();g.arc(m[0],m[1],a<4?1.6+a*.5:1,0,7);g.stroke()}g.globalAlpha=1;
+ for(const e of Object.values(s.E)){if(!e.to||e.id[0]=='w'||(s.plaza&&e.to=='D'))continue;const p=at(e.pts,Math.min(e.L,e.stop+.8));let c;if(s.sigOn){c=s.green(e.id)?(s.sig.st=='Y'&&!s.holds(e.id)?'#ffd23f':'#3ddc84'):'#ff4b3e'}else if(s.ring)c='#fff';else c=t%1<.5?'#ff4b3e':'#5a2622';
+  g.strokeStyle=c;g.lineWidth=1;g.beginPath();g.moveTo(p[0]+p[3]*1.7,p[1]-p[2]*1.7);g.lineTo(p[0]-p[3]*1.7,p[1]+p[2]*1.7);g.stroke()}
+ const pos=(v,back)=>{let i=v.i,x=v.s+(run?v.v*acc:0)-back;while(x<0&&i>0){i--;x+=s.El(v.route[i]).L}const e=s.El(v.route[i]);if(x>e.L&&i<v.route.length-1){x-=e.L;return at(s.El(v.route[i+1]).pts,x)}return x<0?(([a,b,c,d])=>[a+c*x,b+d*x,c,d])(at(e.pts,0)):at(e.pts,Math.min(x,e.L))};
+ for(const v of s.V){const f=pos(v,0),b=pos(v,v.len),a=Math.atan2(f[1]-b[1],f[0]-b[0]);g.save();g.translate((f[0]+b[0])/2,(f[1]+b[1])/2);g.rotate(a);v.dx=(v.dx||0)+(((v.dw&&sc0(id).bay?2.6:v.ov?-3:v.ty=='m'&&s.V.some(o=>o.dw&&o.route[o.i]==v.route[v.i]&&v.s>o.s-o.len-4&&v.s-v.len<o.s+2)&&!sc0(id).bay?-1.9-v.lat:0))-(v.dx||0))*.12;g.translate(0,v.lat+v.dx);
+  g.fillStyle=v.ww?'#ff4fd0':v.vio?'#ff3030':v.ty=='m'?'#59d0c5':v.ty=='b'?'#7fb2ff':COL[Math.floor(v.col*5)];const L=v.len,W=v.w;g.beginPath();g.roundRect?g.roundRect(-L/2,-W/2,L,W,W*.3):g.rect(-L/2,-W/2,L,W);g.fill();
+  if(v.ty!='m'){g.fillStyle='#2b3338';g.fillRect(L/2-(v.ty=='b'?1:1.7),-W*.38,.7,W*.76)}if(v.acc<-.8||v.v<.2){g.fillStyle='#ff4b3e';g.fillRect(-L/2,-W/2,.35,W)}g.restore()}
+ for(const c of s.cws)for(const p of c.peds){const[cx,cy,dx,dy]=c.c;let u=p.u,l=p.la;if(p.st=='a')l+=p.r*p.side;else if(p.st=='d')l-=p.r*p.side;else if(p.st=='c'&&run)u+=p.dir*p.sp*acc;g.fillStyle=p.red&&p.st=='c'?'#ff3030':p.st=='w'&&p.wait>30?'#ff9d2e':'#ffc94a';g.beginPath();g.arc(cx-dy*u+dx*l,cy+dx*u+dy*l,.62,0,7);g.fill()}
+}
+function kv(id,el){const r=sims[id].result(),s=sims[id];el.innerHTML=[[r.delay.toFixed(0)+' 秒','每車平均延滯'],[r.pedWait.toFixed(0)+' 秒','行人平均等待'],[s.st.confP+' 次','累計人車近距離交會']].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('')}
+function mk(id,sid,warm){const p=get(sid),s=makeSim(cfg(p,7));s.p=p;for(let i=0;i<warm;i++)s.step(.2);sims[id]=s}
+function restart(){mk('cA',S.a,450);mk('cB',S.b,450);acc=0;paint();sync()}
+function paint(){draw('cA');draw('cB');kv('cA',$('kA'));kv('cB',$('kB'));const t=sims.cA.st.t;$('clock').textContent=`模擬時間 ${Math.floor(t/60)} 分 ${String(Math.floor(t%60)).padStart(2,'0')} 秒`}
+let kt=0;
+function loop(now){const d=Math.min(.1,(now-last)/1000||0);last=now;if(run&&!document.hidden){acc+=d*S.sp;while(acc>=.2){sims.cA.step(.2);sims.cB.step(.2);acc-=.2}
+  if(now-kt>400){kt=now;paint()}else{draw('cA');draw('cB')}}requestAnimationFrame(loop)}
+// ---- 比較 ----
+const MET=[['delay','車輛平均延滯','秒／車，含排隊與繞路'],['queue','最長回堵','公尺，各路口最長者的 95 百分位'],['pedWait','行人平均等待','秒／人'],['confP','人車近距離交會','次／千名行人'],['confV','車車近距離交會','次／千輛車'],['busHold','公車停靠擋住後車','車·秒／每次停靠，後方車輛停等時間加總']];
+let R={};
+// ---- 成本效益 ----
+// [名稱, 低, 中, 高（萬元）, 年限, 依據]
+const src=(t,u)=>`<a href="${u}">${t}</a>`;
+const COST={sig:['恢復三色號誌運作（三處）',50,150,400,10,`現場已有三色與行人燈具，低估只算時制與控制器更新（假設）；全新設置參考：三色號誌每處 50～70 萬（${src('桃園，2017','https://news.housefun.com.tw/news/article/180802171402.html')}）；行人號誌每處約 34 萬（${src('花蓮，2026','https://www.ctee.com.tw/news/20260713701058-431401')}）`],
+ act:['感應偵測設備',100,250,600,10,`每處 200 多萬（${src('北市，2020','https://news.ltn.com.tw/news/life/breakingnews/3148485')}）；新北平均約 70 萬（${src('2022','https://newtalk.tw/news/view/2022-08-02/794812')}）`],
+ pp:['行人專用時相設定',5,20,50,10,'假設：以時制調整與標誌為主'],
+ ring:['圓環標線、標誌與讓路設施',100,300,800,20,`公館圓環改標線的說法約 300 萬（${src('議員估計，2025','https://cars.tvbs.com.tw/life/275349')}）`],
+ plaza:['擴大廣場',800,1500,3000,20,`假設，參考台中環中黎明路口 1,950 萬（${src('2026','https://focus.586.com.tw/2026/05/21/p388281/')}）`],
+ open:['移除三角島與整併路口',1000,2000,4000,20,'假設，參考同上'],
+ slow:['路面抬高（三處）',300,600,1200,20,'假設，未查到單獨的單價'],
+ bulb:['再外推路口',100,250,600,20,`現場已做一部分；路口改善平均每處 200 萬（${src('新竹縣，2024','https://www.ctee.com.tw/news/20240702701104-431401')}），本路口較複雜`],
+ strict:['停讓科技執法',200,300,600,10,`每處約 201 萬（${src('高雄','https://cars.tvbs.com.tw/life/315982')}）至 341 萬（${src('宜蘭，2023','https://news.pts.org.tw/article/636298')}）`],
+ bay:['公車停靠彎（七處）',700,1750,3500,20,'假設，不含用地取得'],mv:['站牌外移',10,30,80,20,'假設']};
+const items=p=>{const g=p.lay=='ring',sg=!g&&(p.ctl!='flash'||p.sch),o=[];if(sg)o.push('sig');if(sg&&p.act)o.push('act');if(!g&&(p.ctl=='sigped'||p.sch))o.push('pp');for(const k of['ring','plaza','open'])if(p.lay==k)o.push(k);for(const k of['slow','bulb','strict','bay','mv'])if(p[k])o.push(k);return o};
+const yearly=(k,l)=>{const c=COST[k],i=.0535,n=c[4];return c[1+l]*(i/(1-(1+i)**-n)+.05)};
+const CS=[['vt','車輛時間價值',100,500,10,'元／車時'],['pt','行人時間價值',50,500,10,'元／人時'],['inj','現場每年受傷人數（請填改造後實際值）',0,60,1,'人'],['peak','尖峰時數',0,1500,50,'時／年'],['school','放學時數',0,1000,50,'時／年'],['hol','假日時數',0,1500,30,'時／年'],['off','離峰時數',0,6000,35,'時／年']];
+const PT=Object.keys(TIMES);let wk2=null;
+function eco(p){const l=S.c.lv,it=items(p),build=[1,2,3].map(i=>it.reduce((a,k)=>a+COST[k][i],0)),cost=it.reduce((a,k)=>a+yearly(k,l),0);let tb=0,va=0,hr=0,c0=0,c1=0;
+ for(const t of PT){const q=CACHE.get(keyOf(cfg(p,1,t))),b=CACHE.get(keyOf(cfg(PRESETS[0],1,t)));if(!q||!b)return null;const v=TIMES[t][1],veh=v.W+v.NW+v.S+v.NE+v.GG+v.HG+v.bus,h=S.c[t];
+  const d=q.delay_a.map((x,i)=>((b.delay_a[i]-x)*veh*S.c.vt+(b.pedWait_a[i]-q.pedWait_a[i])*v.ped*S.c.pt)/3600*h/1e4),n=d.length,m=d.reduce((x,y)=>x+y,0)/n;tb+=m;hr+=((b.delay-q.delay)*veh+(b.pedWait-q.pedWait)*v.ped)/3600*h;va+=d.reduce((x,y)=>x+(y-m)**2,0)/(n-1)/n;
+  c0+=h*(b.confP*v.ped+b.confV*veh)/1000;c1+=h*(q.confP*v.ped+q.confV*veh)/1000}
+ const cut=c0?1-c1/c0:0,sb=S.c.inj*cut*.5*119;return{it,build,cost,tb,hr,te:2.57*Math.sqrt(va),cut,sb,net:tb+sb-cost,need:Math.max(0,(cost-tb)/119)}}
+function drawCB(){const L=all().filter(p=>p.id!='now'),E=L.map(p=>[p,eco(p)]),f=x=>(x<0?'−':'')+Math.abs(Math.round(x)).toLocaleString(),mx=Math.max(1,...E.map(([,e])=>e?Math.abs(e.net):0)),col=(t)=>`--c:var(--${t>0?'good':'bad'});--p:${Math.round(12+Math.min(1,Math.abs(t))*70)}%`,inj=S.c.inj>0,W=x=>f(x)+'<small> 萬元</small>',Y=x=>f(x)+'<small> 萬元／年</small>';
+ $('cbt').innerHTML=`<thead><tr><th class="name"></th><th>建置費<br><span>低～高</span></th><th>每年成本<br><span>攤提＋維護</span></th><th>每年時間效益<br><span>等待時間換算成金額</span></th><th>近距離交會<br><span>全年變化</span></th>${inj?'<th>每年安全效益<br><span>依受傷人數</span></th>':''}<th>每年淨效益<br><span>${inj?'含安全':'未含安全'}</span></th><th>回本門檻<br><span>每年少傷</span></th></tr></thead><tbody>`+E.map(([p,e])=>`<tr><th class="name" scope="row">${two(p)}</th>`+(e?`<td>${W(e.build[S.c.lv])}<br><small>${f(e.build[0])}～${f(e.build[2])} 萬元</small></td><td>${Y(e.cost)}</td><td style="${Math.abs(e.tb)>e.te?col(e.tb/mx):''}">${Y(e.tb)}<br><small>±${f(e.te)} 萬元／年</small><br><small>${e.hr<0?'多等':'少等'} 約 ${f(Math.round(Math.abs(e.hr)/100)*100)} 小時／年</small></td><td style="${col(e.cut/.8)}">${e.cut>=0?'−':'＋'}${Math.abs(e.cut*100).toFixed(0)}%</td>${inj?`<td style="${col(e.sb/mx)}">${Y(e.sb)}</td>`:''}<td style="${col(e.net/mx)}"><b>${f(e.net)}</b><small> 萬元／年</small></td><td>${e.need.toFixed(1)}<small> 人／年</small></td>`:`<td colspan="${inj?7:6}">…</td>`)+'</tr>').join('')+'</tbody>';
+ const ok=E.filter(([,e])=>e),n=x=>'「'+label(x[0])+'」';if(ok.length==E.length){const g=ok.filter(([,e])=>e.cut>.2),a=g.slice().sort((x,y)=>x[1].need-y[1].need)[0],b=ok.slice().sort((x,y)=>y[1].net-x[1].net)[0];
+  $('cbfind').textContent=inj?`若現場每年約 ${S.c.inj} 人受傷，淨效益最高的是${n(b)}，每年約 ${f(b[1].net)} 萬元。`:a?`在能減少兩成以上近距離交會的方案中，回本門檻最低的是${n(a)}：建置費約 ${f(a[1].build[S.c.lv])} 萬元，每年少 ${a[1].need.toFixed(1)} 人受傷就能回本。填入現場每年受傷人數，可算出含安全的淨效益。`:'目前沒有方案能減少兩成以上的近距離交會。'}else $('cbfind').textContent='條件已變更，全年結果需要重新計算。';
+ document.querySelectorAll('[data-l]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.l==S.c.lv));for(const[k,,,,,u]of CS){$('c'+k).value=S.c[k];$('co'+k).textContent=S.c[k].toLocaleString()+' '+u}}
+function annual(go){if(wk2){wk2.terminate();wk2=null}drawCB();const m=new Map();for(const p of all())for(const t of PT){const c=cfg(p,1,t),k=keyOf(c);if(!CACHE.has(k))m.set(k,c)}
+ $('cbrun').hidden=!m.size||m.size<=8||!!go;$('cbstat').textContent=m.size>8&&!go?`需要 ${m.size} 組模擬，手機可能要一至數分鐘。`:'';if(!m.size||(m.size>8&&!go))return;const jobs=[...m];let n=0;const got=(k,r)=>{CACHE.set(k,r);n++;$('cbstat').textContent=n<jobs.length?`全年計算中 ${n}／${jobs.length}`:'';drawCB()};$('cbstat').textContent=`全年計算中 0／${jobs.length}`;
+ const tok=annual.k=(annual.k||0)+1,slow=()=>{let i=0;(function nx(){if(tok!=annual.k||i>=jobs.length)return;const[k,c]=jobs[i++];got(k,runBatch(c,12,6));setTimeout(nx,30)})()};
+ try{const w=wk2=new Worker(URL.createObjectURL(new Blob([$('eng').textContent+';onmessage=e=>{for(const[k,c]of e.data)postMessage([k,runBatch(c,12,6)])}'],{type:'text/javascript'})));w.onmessage=e=>{if(wk2==w)got(...e.data)};w.onerror=()=>{if(wk2==w){wk2=null;slow()}};w.postMessage(jobs)}catch(e){slow()}}
+$('cbs').innerHTML=CS.map(([k,n,a,b,s])=>`<div class="f"><label for="c${k}"><span>${n}</span><output id="co${k}"></output></label><input type="range" id="c${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
+for(const[k]of CS)$('c'+k).addEventListener('input',e=>{S.c[k]=+e.target.value;drawCB()});
+$('cblv').onclick=e=>{const l=e.target.dataset.l;if(l!=null){S.c.lv=+l;drawCB()}};$('cbrun').onclick=()=>annual(1);
+$('cbsrc').innerHTML='<thead><tr><th>項目</th><th>低／中／高</th><th>依據</th></tr></thead><tbody>'+Object.values(COST).map(c=>`<tr><td>${c[0]}</td><td>${c.slice(1,4).map(x=>x.toLocaleString()).join('／')} 萬元</td><td>${c[5]}</td></tr>`).join('')+'</tbody>';
+const SHORT={delay:['車輛延滯','秒'],queue:['最長回堵','公尺'],pedWait:['行人等待','秒'],confP:['人車交會','次／千人'],confV:['車車交會','次／千輛'],busHold:['公車擋車','車·秒'],vio:['違規交會','次／時']};
+function heat(){const b=R.now,ks=Object.keys(SHORT).filter(k=>k!='vio'||S.v.red||S.v.pedRed||S.v.wrong);if(!b)return;const m=S.hm||'base';let so=ks.includes(S.sort)?S.sort:'';
+ let L=all();if(so)L=L.slice().sort((x,y)=>(R[x.id]?.[so]??1e9)-(R[y.id]?.[so]??1e9));const done=all().filter(p=>R[p.id]);
+ const lim={};for(const k of ks){const v=done.map(p=>R[p.id][k]);lim[k]=[Math.min(...v),Math.max(...v)]}
+ const cell=(p,k)=>{const q=R[p.id];if(!q)return '<td class="eq">…</td>';const x=q[k],a=q[k+'_r'],df=q[k+'_a'].map((v,i)=>v-b[k+'_a'][i]),n=df.length,md=df.reduce((x,y)=>x+y,0)/n,se=Math.sqrt(df.reduce((x,y)=>x+(y-md)**2,0)/(n-1)/n);let t=0,eq=false;
+  if(m=='rank'){const[l,h]=lim[k];t=h>l?(x-l)/(h-l)*2-1:0}
+  else if(p.id=='now')t=0;else if(Math.abs(md)<=2.57*se+1e-9)eq=true;else{const e=k=='pedWait'?1:k=='delay'||k=='queue'?5:2;t=Math.max(-1,Math.min(1,Math.log2((x+e)/(b[k]+e))/2))}
+  const word=eq?'與現況差異不明顯':m=='base'?(p.id=='now'?'現況':t<0?'比現況好':'比現況差'):t<-.33?'偏好':t>.33?'偏差':'中間';
+  const f=v=>v.toFixed(v<10?1:0);return `<td class="${eq?'eq':''}" style="${eq||!t?'--p:0%':`--c:var(--${t<0?'good':'bad'});--p:${Math.round(14+Math.abs(t)*76)}%`}" title="${word}，六次範圍 ${f(a[0])}～${f(a[1])}">${eq?'≈':''}${f(x)}</td>`};
+ $('hm').style.setProperty('--n',ks.length);
+ $('hm').innerHTML=`<colgroup><col class="nm">${ks.map(()=>'<col>').join('')}</colgroup><thead><tr><th class="name"></th>${ks.map(k=>`<th scope="col"${so==k?' aria-sort="ascending"':''}><button data-k="${k}" aria-pressed="${so==k}">${SHORT[k][0].slice(0,2)}<wbr>${SHORT[k][0].slice(2)}<br><span style="font-size:13px;opacity:.75">${SHORT[k][1].replace('／','／<wbr>')}</span></button></th>`).join('')}</tr></thead><tbody>`+L.map(p=>`<tr class="${p.id=='now'?'base':''}"><th scope="row" class="name"><button data-p="${p.id}">${two(p)}</button></th>${ks.map(k=>cell(p,k)).join('')}</tr>`).join('')+'</tbody>';
+ $('mnote').textContent=m=='base'?'顏色越深，和現況差越多。「≈」表示與現況的差異不夠穩定，可能只是隨機波動。':'每欄各自比較：最藍是該項最佳，最橘是該項最差。';
+ document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==m))}
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(m){S.hm=m;heat()}};
+$('hm').onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.k){S.sort=S.sort==t.dataset.k?'':t.dataset.k;heat()}else{S.autoB=0;S.b=t.dataset.p;restart();$('selB').scrollIntoView({behavior:still?'auto':'smooth',block:'start'})}};
+// 最佳方案：延滯比現況最多多 15 秒、且人車近距離交會明確少於現況者之中，交會最少；差異不穩定時取延滯較低者
+let best=null;
+const same=(x,y,k)=>{const d=R[x][k+'_a'].map((v,i)=>v-R[y][k+'_a'][i]),n=d.length,m=d.reduce((a,b)=>a+b,0)/n,se=Math.sqrt(d.reduce((a,b)=>a+(b-m)**2,0)/(n-1)/n);return Math.abs(m)<=2.57*se+1e-9};
+function pick(){const L=all().filter(p=>p.id!='now');let c=L.filter(p=>R[p.id].delay<=R.now.delay+15);const safe=p=>R[p.id].confP<R.now.confP&&!same(p.id,'now','confP');if(c.some(safe))c=c.filter(safe);else{if(L.some(safe))return L.filter(safe).sort((a,b)=>R[a.id].delay-R[b.id].delay)[0].id;return(c.length?c:L).sort((a,b)=>R[a.id].confP-R[b.id].confP||R[a.id].delay-R[b.id].delay)[0].id}const low=c.slice().sort((a,b)=>R[a.id].confP-R[b.id].confP)[0];
+ return c.filter(p=>same(p.id,low.id,'confP')).sort((a,b)=>R[a.id].delay-R[b.id].delay)[0].id}
+function show(done){const L=all().filter(p=>R[p.id]);if(!L.length)return;heat();
+ $('grid').innerHTML=(S.v.red||S.v.pedRed||S.v.wrong?[...MET,['vio','其中：違規造成的近距離交會','次／小時，人車與車車合計']]:MET).map(([k,n,u])=>{const mx=Math.max(...L.map(p=>R[p.id][k+'_r'][1]),1),mn=Math.min(...L.map(p=>R[p.id][k])),b=R.now?.[k];return `<div class="m"><h3>${n}</h3><div class="mute">${u}</div>`+L.map(p=>{const r=R[p.id],x=r[k],q=r[k+'_r'];return `<div class="r ${done&&x==mn?'best':''}"><span>${two(p)}</span><span class="t"><i style="width:${Math.max(0,x)/mx*100}%"></i><u style="left:${Math.max(0,q[0])/mx*100}%;width:${Math.max(0,q[1]-Math.max(0,q[0]))/mx*100}%"></u>${b!=null?`<s style="left:${Math.max(0,b)/mx*100}%"></s>`:''}</span><span class="n">${x.toFixed(Math.abs(x)<10?1:0)}</span></div>`}).join('')+'</div>'}).join('');
+ if(done){best=pick();if(S.autoB&&S.b!=best){S.b=best;restart()}else sync();const n=R.now,alt=L.filter(p=>p.id!='now'),by=k=>alt.slice().sort((a,b)=>R[a.id][k]-R[b.id][k])[0],d=by('delay'),c=by('confP'),rd=R[d.id],rc=R[c.id],nm=p=>'「'+label(p)+'」',f=x=>x.toFixed(0);
+  let s=`在這組流量下，改造方案中車輛延滯最低的是${nm(d)}，每車 ${f(rd.delay)} 秒${rd.delay>n.delay?'，但仍不低於現況的 '+f(n.delay)+' 秒':'，低於現況的 '+f(n.delay)+' 秒'}。`;
+  s+=c.id==d.id?`它的人車近距離交會也最少，每千人 ${f(rc.confP)} 次（現況 ${f(n.confP)} 次）。`:`人車近距離交會最少的是${nm(c)}，每千人 ${f(rc.confP)} 次（現況 ${f(n.confP)} 次），車輛延滯則是 ${f(rc.delay)} 秒，行人平均等 ${f(rc.pedWait)} 秒。`;
+  $('find').textContent=s}}
+const CACHE=new Map(/* 預設條件的預先計算結果 */[["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":49.199,"delay_r":[33.03,73.991],"delay_a":[73.991,33.327,34.376,49.71,33.03,70.762],"queue":67.667,"queue_r":[37.768,108.968],"queue_a":[75.947,37.768,55.7,83.469,44.151,108.968],"pedWait":2.427,"pedWait_r":[2.146,2.638],"pedWait_a":[2.146,2.502,2.343,2.585,2.638,2.347],"confP":25.127,"confP_r":[5.128,37.433],"confP_a":[30.864,26.738,31.088,5.128,19.512,37.433],"confV":151.589,"confV_r":[118.243,173.432],"confV_a":[172.043,173.432,155.629,136.054,154.135,118.243],"busHold":3.96,"busHold_r":[0.489,6.965],"busHold_a":[0.489,2.425,5.386,4.733,3.764,6.965],"vio":37.5,"vio_r":[20,55],"vio_a":[35,50,55,20,40,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":49.791,"delay_r":[38.137,65.214],"delay_a":[47.394,40.057,63.77,38.137,44.175,65.214],"queue":55.13,"queue_r":[35.545,102.714],"queue_a":[41.487,37.9,102.714,35.545,45.6,67.532],"pedWait":16.44,"pedWait_r":[14.912,18.409],"pedWait_a":[15.401,17.611,14.912,17.213,18.409,15.096],"confP":12.372,"confP_r":[0,21.739],"confP_a":[0,21.739,15.789,10.526,10.05,16.129],"confV":59.148,"confV_r":[46.358,77.703],"confV_a":[71.685,47.97,46.358,51.02,60.15,77.703],"busHold":7.187,"busHold_r":[2.02,17.229],"busHold_a":[2.02,3.911,17.229,7.477,3.855,8.633],"vio":29.167,"vio_r":[15,35],"vio_a":[35,30,25,15,35,35]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":37.001,"delay_r":[31.373,50.724],"delay_a":[31.373,34.565,32.329,35.501,37.511,50.724],"queue":38.96,"queue_r":[32.651,62.8],"queue_a":[35,34.068,36.093,32.651,33.149,62.8],"pedWait":15.073,"pedWait_r":[12.686,16.761],"pedWait_a":[14.035,16.761,12.686,16.393,14.984,15.581],"confP":7.438,"confP_r":[0,16.575],"confP_a":[12.579,16.575,10.526,0,4.95,0],"confV":63.184,"confV_r":[55.351,74.324],"confV_a":[60.932,55.351,59.603,61.224,67.669,74.324],"busHold":5.022,"busHold_r":[2.12,9.1],"busHold_a":[2.12,2.84,6.014,4.6,9.1,5.456],"vio":31.667,"vio_r":[20,50],"vio_a":[30,30,50,35,25,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":79.622,"delay_r":[53.684,103.923],"delay_a":[78.833,69.127,103.923,74.582,53.684,97.584],"queue":105.226,"queue_r":[42.511,223.198],"queue_a":[89.6,77.101,223.198,78.502,42.511,120.443],"pedWait":35.016,"pedWait_r":[32.289,38.947],"pedWait_a":[32.289,33.289,38.947,34.858,34.317,36.394],"confP":4.429,"confP_r":[0,10.204],"confP_a":[6.173,5.319,0,10.204,4.878,0],"confV":52.558,"confV_r":[40.541,71.429],"confV_a":[53.763,59.041,46.358,44.218,71.429,40.541],"busHold":9.167,"busHold_r":[3.764,29.077],"busHold_a":[4,4.7,29.077,6.4,3.764,7.063],"vio":30.833,"vio_r":[10,50],"vio_a":[20,30,30,45,50,10]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":83.606,"delay_r":[65.017,118.76],"delay_a":[77.958,65.017,118.76,91.229,67.039,81.633],"queue":103.194,"queue_r":[59.147,236.147],"queue_a":[65.89,68.548,236.147,84.3,59.147,105.133],"pedWait":36.725,"pedWait_r":[34.365,40.124],"pedWait_a":[35.611,35.617,40.124,37.54,37.092,34.365],"confP":5.645,"confP_r":[0,12.5],"confP_a":[12.5,5.556,0,5.319,5,5.495],"confV":60.261,"confV_r":[39.735,86.466],"confV_a":[46.595,70.111,39.735,61.224,86.466,57.432],"busHold":8.361,"busHold_r":[2.04,24.277],"busHold_a":[2.04,5,24.277,4.816,6.983,7.053],"vio":42.5,"vio_r":[25,75],"vio_a":[30,45,25,40,75,40]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"ring\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":117.342,"delay_r":[101.925,129.925],"delay_a":[129.925,101.925,115.864,117.708,120.868,117.764],"queue":215.49,"queue_r":[128.1,309.573],"queue_a":[251.5,224.206,233.06,309.573,146.5,128.1],"pedWait":2.146,"pedWait_r":[2.053,2.275],"pedWait_a":[2.053,2.11,2.156,2.063,2.275,2.221],"confP":39.762,"confP_r":[5.128,61.728],"confP_a":[61.728,58.824,31.088,5.128,39.024,42.781],"confV":47.449,"confV_r":[30.405,71.429],"confV_a":[53.763,55.351,39.735,34.014,71.429,30.405],"busHold":2.545,"busHold_r":[1.029,6.117],"busHold_a":[2.022,1.029,6.117,1.68,2.822,1.6],"vio":30,"vio_r":[15,50],"vio_a":[50,25,25,15,45,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"plaza\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":51.886,"delay_r":[38.726,62.01],"delay_a":[41.65,38.726,61.791,47.65,59.491,62.01],"queue":55.131,"queue_r":[31.061,101.852],"queue_a":[31.061,37.867,101.852,44.301,60.002,55.7],"pedWait":13.202,"pedWait_r":[12.274,15.115],"pedWait_a":[12.431,13.89,12.693,15.115,12.81,12.274],"confP":15.246,"confP_r":[0,24.752],"confP_a":[18.634,16.393,0,20.942,24.752,10.753],"confV":36.96,"confV_r":[25.83,50.179],"confV_a":[50.179,25.83,26.49,30.612,41.353,47.297],"busHold":5.72,"busHold_r":[1.475,16.257],"busHold_a":[1.82,1.475,16.257,6.5,3.183,5.084],"vio":3.333,"vio_r":[0,15],"vio_a":[0,0,0,15,0,5]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"open\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":105.989,"delay_r":[75.032,138.368],"delay_a":[106.391,106.255,138.368,75.032,86.173,123.716],"queue":130.722,"queue_r":[81.199,187.646],"queue_a":[81.199,187.646,163.486,107.5,104.5,140],"pedWait":11.44,"pedWait_r":[9.61,13.236],"pedWait_a":[9.61,11.492,13.236,10.855,10.796,12.653],"confP":10.84,"confP_r":[0,20.619],"confP_a":[18.634,0,5.181,20.619,9.852,10.753],"confV":5.337,"confV_r":[0,11.07],"confV_a":[7.168,11.07,6.623,3.401,3.759,0],"busHold":9.212,"busHold_r":[2.95,18.778],"busHold_a":[4.778,17.9,18.778,6.235,4.633,2.95],"vio":4.167,"vio_r":[0,10],"vio_a":[5,10,0,10,0,0]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":1,\"strict\":0},{\"arms\":{\"GG\":160,\"HG\":150,\"NE\":270,\"NW\":300,\"S\":270,\"W\":210},\"bus\":60,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":900,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":123.648,"delay_r":[76.197,168.755],"delay_a":[148.298,76.197,168.755,138.746,104.559,105.334],"queue":133.005,"queue_r":[62.183,219.4],"queue_a":[134.912,62.183,219.4,182.541,90.221,108.774],"pedWait":2.059,"pedWait_r":[1.858,2.397],"pedWait_a":[1.858,2.397,1.958,1.984,2.023,2.136],"confP":13.252,"confP_r":[0,26.596],"confP_a":[12.346,26.596,10.363,0,19.512,10.695],"confV":92.918,"confV_r":[57.823,143.911],"confV_a":[64.516,143.911,66.225,57.823,120.301,104.73],"busHold":8.751,"busHold_r":[0.556,36.2],"busHold_a":[0.556,1.6,36.2,6.82,1.275,6.057],"vio":14.167,"vio_r":[5,20],"vio_a":[5,10,20,20,10,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":75.587,"delay_r":[40.498,99.035],"delay_a":[92.714,40.498,94.774,79.94,46.561,99.035],"queue":74.971,"queue_r":[24.619,109.522],"queue_a":[83.5,24.619,109.522,104.407,31.579,96.2],"pedWait":2.068,"pedWait_r":[1.888,2.399],"pedWait_a":[1.888,2.399,1.936,2.023,2.128,2.034],"confP":22.76,"confP_r":[17.123,38.576],"confP_a":[17.123,21.148,38.576,17.595,18.237,23.881],"confV":144.484,"confV_r":[113.139,177.606],"confV_a":[177.606,171.206,121.324,135.036,148.594,113.139],"busHold":2.869,"busHold_r":[0.34,6.77],"busHold_a":[0.34,0.65,2.127,6.77,4.257,3.067],"vio":25,"vio_r":[15,55],"vio_a":[25,20,20,15,55,15]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":8.549,"delay_r":[7.558,10.915],"delay_a":[8.455,7.56,7.558,10.915,7.757,9.05],"queue":5.778,"queue_r":[4.861,8.4],"queue_a":[5.612,4.861,5.167,8.4,4.963,5.666],"pedWait":2.147,"pedWait_r":[1.972,2.379],"pedWait_a":[2.379,2.2,2.209,1.972,2.097,2.023],"confP":11.4,"confP_r":[0,37.037],"confP_a":[12.987,9.524,37.037,8.85,0,0],"confV":125.587,"confV_r":[82.09,154.839],"confV_a":[154.839,139.241,122.905,82.09,146.667,107.784],"busHold":0.533,"busHold_r":[0,1.5],"busHold_a":[0.4,0,0,0.462,1.5,0.836],"vio":20,"vio_r":[15,25],"vio_a":[15,20,25,15,25,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":32.068,"delay_r":[21.349,42.581],"delay_a":[28.423,21.349,42.581,32.192,30.294,37.567],"queue":31.325,"queue_r":[16.921,50.7],"queue_a":[26.794,16.921,38.558,50.7,23.177,31.8],"pedWait":2.403,"pedWait_r":[2.151,2.638],"pedWait_a":[2.41,2.638,2.516,2.274,2.432,2.151],"confP":18.446,"confP_r":[9.317,32.154],"confP_a":[14.652,32.154,9.317,22.293,16.234,16.026],"confV":159.431,"confV_r":[106.667,187.215],"confV_a":[177.273,184.211,135.246,106.667,187.215,165.975],"busHold":0.816,"busHold_r":[0,2.225],"busHold_a":[1.156,0,2.225,1.112,0.3,0.1],"vio":28.333,"vio_r":[15,40],"vio_a":[25,40,15,25,40,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":39.342,"delay_r":[36.268,49.394],"delay_a":[36.273,38.179,36.268,37.261,38.676,49.394],"queue":36.059,"queue_r":[31.795,48.047],"queue_a":[32.5,36.212,32.8,31.795,35,48.047],"pedWait":16.277,"pedWait_r":[15.841,17.465],"pedWait_a":[17.465,15.841,15.865,16.26,16.259,15.974],"confP":14.667,"confP_r":[0,26.946],"confP_a":[0,21.605,18.018,26.946,15.337,6.098],"confV":63.654,"confV_r":[51.095,80.292],"confV_a":[73.359,66.148,58.824,80.292,52.209,51.095],"busHold":3.178,"busHold_r":[0,6.714],"busHold_a":[1.38,0,2.167,6.714,6.633,2.176],"vio":35,"vio_r":[20,55],"vio_a":[35,40,40,55,20,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":26.736,"delay_r":[24.169,29.695],"delay_a":[26.939,27.427,24.169,27.139,29.695,25.046],"queue":21.979,"queue_r":[19.9,25.111],"queue_a":[20.646,19.9,23.516,25.111,22.8,19.9],"pedWait":16.034,"pedWait_r":[12.847,18.088],"pedWait_a":[12.847,17.022,16.89,16.324,18.088,15.034],"confP":12.691,"confP_r":[0,25.862],"confP_a":[13.158,0,9.346,9.091,25.862,18.692],"confV":63.223,"confV_r":[39.106,120],"confV_a":[45.161,56.962,39.106,52.239,120,65.868],"busHold":1.794,"busHold_r":[0,5.8],"busHold_a":[0.86,0,0.029,0.8,5.8,3.273],"vio":24.167,"vio_r":[10,65],"vio_a":[20,15,10,10,65,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":32.508,"delay_r":[28.235,38.473],"delay_a":[33.093,28.235,29.998,33.41,31.84,38.473],"queue":28.596,"queue_r":[26.398,31.813],"queue_a":[31.799,26.398,26.518,26.547,28.5,31.813],"pedWait":16.5,"pedWait_r":[15.803,17.335],"pedWait_a":[16.043,15.803,16.326,16.771,17.335,16.721],"confP":9.056,"confP_r":[3.247,18.382],"confP_a":[18.382,6.557,6.41,9.74,10,3.247],"confV":62.428,"confV_r":[35.556,82.192],"confV_a":[54.545,74.561,73.77,35.556,82.192,53.942],"busHold":1.553,"busHold_r":[0,3.313],"busHold_a":[1.667,0,1.925,3.313,1.55,0.867],"vio":29.167,"vio_r":[20,50],"vio_a":[25,30,20,25,50,25]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":37.147,"delay_r":[30.162,61.538],"delay_a":[30.162,30.544,36.301,30.41,33.926,61.538],"queue":35.116,"queue_r":[25.9,56.501],"queue_a":[28.295,32.4,29.3,25.9,38.3,56.501],"pedWait":14.92,"pedWait_r":[13.617,16.453],"pedWait_a":[13.617,14.061,13.978,16.453,16.361,15.052],"confP":11.418,"confP_r":[6.135,21.212],"confP_a":[13.889,9.119,9.063,21.212,9.091,6.135],"confV":55.427,"confV_r":[46.332,69.343],"confV_a":[46.332,54.475,47.794,58.394,56.225,69.343],"busHold":3.306,"busHold_r":[0.9,5.914],"busHold_a":[1.32,0.9,4.5,4.286,5.914,2.918],"vio":26.667,"vio_r":[15,35],"vio_a":[15,20,25,30,35,35]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":20.967,"delay_r":[18.726,22.852],"delay_a":[20.104,22.472,18.726,22.852,20.316,21.335],"queue":18.186,"queue_r":[14.8,20.59],"queue_a":[16.9,20.59,19.801,19.995,14.8,17.028],"pedWait":12.041,"pedWait_r":[10.231,14.271],"pedWait_a":[11.295,10.381,13.319,10.231,14.271,12.748],"confP":12.725,"confP_r":[0,45.045],"confP_a":[13.158,9.524,0,45.045,8.621,0],"confV":63.078,"confV_r":[44.304,93.333],"confV_a":[70.968,44.304,50.279,59.701,93.333,59.88],"busHold":0.82,"busHold_r":[0,2.46],"busHold_a":[0.95,0,0.486,0.923,0.1,2.46],"vio":20.833,"vio_r":[10,40],"vio_a":[20,10,15,15,40,25]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":28.656,"delay_r":[26.438,30.98],"delay_a":[28.693,27.728,28.074,30.98,26.438,30.021],"queue":25.375,"queue_r":[23.5,29.456],"queue_a":[23.5,26.003,23.559,29.456,26.231,23.502],"pedWait":14.526,"pedWait_r":[12.66,16.106],"pedWait_a":[14.441,13.416,14.968,15.568,12.66,16.106],"confP":14.56,"confP_r":[9.836,19.802],"confP_a":[18.657,13.072,12.618,19.802,13.378,9.836],"confV":54.647,"confV_r":[33.195,70.175],"confV_a":[54.545,70.175,61.475,40,68.493,33.195],"busHold":1.547,"busHold_r":[0,3.088],"busHold_a":[2.022,0,2.825,3.088,0.4,0.95],"vio":30.833,"vio_r":[25,40],"vio_a":[30,30,30,30,40,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":68.733,"delay_r":[53.189,93.023],"delay_a":[58.881,58.624,89.19,53.189,59.492,93.023],"queue":66.392,"queue_r":[40.947,115.591],"queue_a":[41.952,50.263,115.591,40.947,53.7,95.9],"pedWait":36.63,"pedWait_r":[35.333,37.617],"pedWait_a":[37.188,37.181,37.617,35.333,36.351,36.113],"confP":0,"confP_r":[0,0],"confP_a":[0,0,0,0,0,0],"confV":73.671,"confV_r":[58.824,98.54],"confV_a":[73.359,70.039,58.824,98.54,68.273,72.993],"busHold":5.028,"busHold_r":[0.76,10.291],"busHold_a":[0.76,1,10.291,6.543,6.371,5.2],"vio":40.833,"vio_r":[25,70],"vio_a":[40,30,25,70,55,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":35.904,"delay_r":[32.842,38.959],"delay_a":[36.381,38.959,32.842,36.055,36.237,34.948],"queue":26.573,"queue_r":[22.8,39.226],"queue_a":[23.513,22.8,23.516,23.346,27.036,39.226],"pedWait":34.812,"pedWait_r":[32.025,36.356],"pedWait_a":[35.291,32.025,36.356,34.533,36.255,34.414],"confP":0,"confP_r":[0,0],"confP_a":[0,0,0,0,0,0],"confV":77.729,"confV_r":[11.173,126.667],"confV_a":[70.968,88.608,11.173,67.164,126.667,101.796],"busHold":1.039,"busHold_r":[0,2.72],"busHold_a":[0.725,0.75,1.286,0.754,0,2.72],"vio":23.333,"vio_r":[0,60],"vio_a":[15,20,0,20,60,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":46.318,"delay_r":[41.602,50.581],"delay_a":[46.285,41.602,49.296,47.66,42.481,50.581],"queue":35.75,"queue_r":[30.027,45.718],"queue_a":[32.037,30.027,35,30.215,45.718,41.5],"pedWait":34.972,"pedWait_r":[32.289,36.37],"pedWait_a":[36.351,36.042,35.18,36.37,33.604,32.289],"confP":1.601,"confP_r":[0,6.369],"confP_a":[0,0,0,6.369,3.236,0],"confV":73.561,"confV_r":[58.091,109.649],"confV_a":[63.636,109.649,65.574,62.222,82.192,58.091],"busHold":2.026,"busHold_r":[0,3.25],"busHold_a":[1.2,0,3.25,2.938,2.45,2.317],"vio":39.167,"vio_r":[25,50],"vio_a":[30,50,30,50,50,25]}],["[{\"act\":1,\"bay\":0,\"bulb\":0,\"ctl\":\"sigped\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":73.172,"delay_r":[56.144,100.679],"delay_a":[62.456,71.975,100.679,59.902,56.144,87.874],"queue":79.738,"queue_r":[40.947,176.3],"queue_a":[53.7,54.526,176.3,40.947,54.3,98.656],"pedWait":34.229,"pedWait_r":[32.082,36.673],"pedWait_a":[36.673,34.371,32.082,36.031,33.363,32.856],"confP":1.592,"confP_r":[0,3.472],"confP_a":[3.472,0,2.985,0,3.096,0],"confV":57.753,"confV_r":[35.019,104.418],"confV_a":[42.471,35.019,51.471,62.044,104.418,51.095],"busHold":3.872,"busHold_r":[1.65,6.343],"busHold_a":[1.86,1.65,2.14,5.752,6.343,5.488],"vio":36.667,"vio_r":[25,80],"vio_a":[25,25,25,35,80,30]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"ring\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":138.544,"delay_r":[124.287,151.416],"delay_a":[143.172,124.287,138.504,133.299,140.585,151.416],"queue":221.417,"queue_r":[148.4,292.2],"queue_a":[252.495,235.64,240.4,292.2,159.368,148.4],"pedWait":2.046,"pedWait_r":[1.942,2.134],"pedWait_a":[2.014,2.134,2.048,2.126,1.942,2.01],"confP":26.998,"confP_r":[3.425,35.608],"confP_a":[3.425,33.333,35.608,26.393,30.395,32.836],"confV":47.183,"confV_r":[18.248,73.93],"confV_a":[54.054,73.93,47.794,32.847,56.225,18.248],"busHold":6.728,"busHold_r":[0,19.2],"busHold_a":[19.2,0,6.309,1.859,6.44,6.557],"vio":45,"vio_r":[15,60],"vio_a":[55,60,60,25,55,15]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"ring\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":17.1,"delay_r":[13.811,20.683],"delay_a":[14.442,13.811,15.766,19.46,18.439,20.683],"queue":15.647,"queue_r":[9.053,20.2],"queue_a":[9.053,11.55,20.2,19.9,17.401,15.778],"pedWait":2.152,"pedWait_r":[1.915,2.421],"pedWait_a":[2.421,2.078,2.252,1.915,2.09,2.155],"confP":22.032,"confP_r":[8.621,46.296],"confP_a":[12.987,28.571,46.296,17.699,8.621,18.018],"confV":69.023,"confV_r":[37.313,120],"confV_a":[96.774,44.304,55.866,37.313,120,59.88],"busHold":0.538,"busHold_r":[0,1.44],"busHold_a":[0.6,0,0.629,0.462,0.1,1.44],"vio":33.333,"vio_r":[10,65],"vio_a":[50,20,10,15,65,40]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"ring\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":116.864,"delay_r":[96.374,144.733],"delay_a":[144.733,96.374,128.09,119.68,109.727,102.581],"queue":161.259,"queue_r":[91.874,233.5],"queue_a":[233.5,142.5,206,193.279,100.4,91.874],"pedWait":2.089,"pedWait_r":[1.95,2.288],"pedWait_a":[1.962,2.157,2.175,1.95,2.288,2.003],"confP":15.032,"confP_r":[7.326,25.723],"confP_a":[7.326,25.723,21.739,9.554,16.234,9.615],"confV":51.203,"confV_r":[16.598,86.758],"confV_a":[54.545,52.632,65.574,31.111,86.758,16.598],"busHold":3.642,"busHold_r":[0.025,17.267],"busHold_a":[0.025,1.15,17.267,0.862,1.333,1.217],"vio":39.167,"vio_r":[10,70],"vio_a":[35,30,70,25,65,10]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"plaza\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":38.38,"delay_r":[34.471,48.721],"delay_a":[35.346,39.122,37.011,34.471,35.607,48.721],"queue":33.353,"queue_r":[29.082,40.967],"queue_a":[35.4,29.769,32.8,29.082,32.098,40.967],"pedWait":12.843,"pedWait_r":[11.791,14.05],"pedWait_a":[14.05,12.322,12.155,13.796,12.944,11.791],"confP":13.409,"confP_r":[10.49,18.462],"confP_a":[10.49,18.462,11.976,15.06,12.308,12.158],"confV":49.758,"confV_r":[32.129,61.776],"confV_a":[61.776,58.366,40.441,51.095,32.129,54.745],"busHold":4.791,"busHold_r":[1.233,8.057],"busHold_a":[4.073,1.3,1.233,8.057,6.8,7.282],"vio":14.167,"vio_r":[0,25],"vio_a":[25,10,10,20,0,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"plaza\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":25.731,"delay_r":[23.496,28.275],"delay_a":[25.948,26.291,23.562,26.813,28.275,23.496],"queue":19.911,"queue_r":[17,25.111],"queue_a":[17.809,19.9,17,25.111,19.748,19.9],"pedWait":12.59,"pedWait_r":[10.078,14.133],"pedWait_a":[10.468,14.133,12.781,14.086,13.991,10.078],"confP":8.399,"confP_r":[0,19.608],"confP_a":[13.158,19.608,0,9.009,8.621,0],"confV":54.371,"confV_r":[33.52,70.968],"confV_a":[70.968,56.962,33.52,52.239,46.667,65.868],"busHold":0.971,"busHold_r":[0,3.855],"busHold_a":[0.8,0,0.371,0.8,0,3.855],"vio":6.667,"vio_r":[0,20],"vio_a":[10,5,5,20,0,0]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"plaza\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":33.041,"delay_r":[26.954,43.097],"delay_a":[36.107,29.554,26.954,31.999,30.538,43.097],"queue":28.879,"queue_r":[22.764,35.3],"queue_a":[31.78,27.184,22.764,26.547,29.697,35.3],"pedWait":12.801,"pedWait_r":[12.02,13.344],"pedWait_a":[12.988,12.917,12.02,13.344,12.752,12.786],"confP":17.272,"confP_r":[9.615,29.197],"confP_a":[29.197,9.772,25.559,9.615,16.502,12.987],"confV":45.783,"confV_r":[31.111,54.795],"confV_a":[54.545,39.474,53.279,31.111,54.795,41.494],"busHold":0.925,"busHold_r":[0,2.7],"busHold_a":[1.778,0,0.375,2.7,0,0.7],"vio":7.5,"vio_r":[0,10],"vio_a":[10,0,5,10,10,10]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"open\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":93.387,"delay_r":[64.637,115.792],"delay_a":[100.816,81.687,115.792,84.399,64.637,112.992],"queue":98.176,"queue_r":[69.577,130.163],"queue_a":[75.2,69.577,117.068,130.163,78.7,118.347],"pedWait":11.507,"pedWait_r":[10.178,13.062],"pedWait_a":[12.445,11.211,13.062,10.828,10.178,11.318],"confP":12.862,"confP_r":[0,20.772],"confP_a":[17.361,0,11.905,20.772,12.121,15.015],"confV":7.603,"confV_r":[3.65,14.599],"confV_a":[3.861,7.782,3.676,14.599,12.048,3.65],"busHold":5.777,"busHold_r":[1.412,13.56],"busHold_a":[7.4,2.4,3.978,13.56,5.914,1.412],"vio":7.5,"vio_r":[0,15],"vio_a":[5,5,0,15,15,5]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"open\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":32.377,"delay_r":[28.132,37.034],"delay_a":[31.5,30.887,28.132,37.034,31.691,35.016],"queue":30.94,"queue_r":[23.142,44.447],"queue_a":[23.142,28.9,32.1,28.747,28.303,44.447],"pedWait":11.906,"pedWait_r":[10.342,14.094],"pedWait_a":[11.74,11.742,14.094,12.784,10.734,10.342],"confP":8.247,"confP_r":[0,12.987],"confP_a":[12.987,9.615,0,9.091,8.696,9.091],"confV":18.92,"confV_r":[5.988,44.776],"confV_a":[32.258,12.658,11.173,44.776,6.667,5.988],"busHold":4.237,"busHold_r":[0,22.2],"busHold_a":[0.15,0,0.714,0.846,22.2,1.509],"vio":7.5,"vio_r":[0,25],"vio_a":[25,10,0,10,0,0]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"sig\",\"lay\":\"open\",\"mv\":0,\"sch\":0,\"slow\":0,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":62.107,"delay_r":[51.65,72.004],"delay_a":[72.004,70.057,63.025,63.473,51.65,52.431],"queue":63.903,"queue_r":[46.9,83.08],"queue_a":[63.062,60.913,80.665,83.08,46.9,48.8],"pedWait":11.11,"pedWait_r":[10.318,11.788],"pedWait_a":[11.002,11.145,10.318,11.788,11.493,10.914],"confP":10.935,"confP_r":[3.3,16.129],"confP_a":[10.989,3.3,15.674,16.129,9.868,9.646],"confV":10.842,"confV_r":[4.149,20.492],"confV_a":[4.545,13.158,20.492,4.444,18.265,4.149],"busHold":2.225,"busHold_r":[0.3,6.533],"busHold_a":[0.778,1.2,3.875,6.533,0.3,0.667],"vio":6.667,"vio_r":[0,15],"vio_a":[5,15,10,0,5,5]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":1,\"strict\":0},{\"arms\":{\"GG\":155,\"HG\":145,\"NE\":250,\"NW\":270,\"S\":250,\"W\":200},\"bus\":48,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1600,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":130.7,"delay_r":[96.063,198.055],"delay_a":[142.339,96.063,198.055,121.727,102.309,123.705],"queue":125.428,"queue_r":[56.815,192.9],"queue_a":[154.835,56.815,189.1,192.9,62.712,96.203],"pedWait":2.005,"pedWait_r":[1.908,2.114],"pedWait_a":[1.908,2.086,1.926,1.975,2.018,2.114],"confP":20.035,"confP_r":[8.955,27.397],"confP_a":[27.397,27.19,23.739,14.749,18.182,8.955],"confV":116.689,"confV_r":[69.853,155.642],"confV_a":[115.83,155.642,69.853,87.591,132.53,138.686],"busHold":5.323,"busHold_r":[0.15,15.6],"busHold_a":[1.378,0.15,15.6,2.271,9.167,3.371],"vio":25.833,"vio_r":[10,40],"vio_a":[40,30,10,20,30,25]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":1,\"strict\":0},{\"arms\":{\"GG\":90,\"HG\":85,\"NE\":150,\"NW\":165,\"S\":150,\"W\":120},\"bus\":30,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":15.043,"delay_r":[13.476,17.676],"delay_a":[14.753,13.499,13.872,17.676,13.476,16.984],"queue":9.198,"queue_r":[5.2,11.271],"queue_a":[8.701,11.1,7.877,11.036,5.2,11.271],"pedWait":2.262,"pedWait_r":[1.955,2.459],"pedWait_a":[2.426,2.284,2.459,2.251,2.195,1.955],"confP":13.372,"confP_r":[0,27.778],"confP_a":[25.974,0,27.778,8.85,8.621,9.009],"confV":132.115,"confV_r":[95.808,226.667],"confV_a":[122.581,120.253,122.905,104.478,226.667,95.808],"busHold":0.336,"busHold_r":[0,0.769],"busHold_a":[0.425,0,0.029,0.769,0.1,0.691],"vio":20.833,"vio_r":[0,50],"vio_a":[15,25,15,0,50,20]}],["[{\"act\":0,\"bay\":0,\"bulb\":0,\"ctl\":\"flash\",\"lay\":\"now\",\"mv\":0,\"sch\":0,\"slow\":1,\"strict\":0},{\"arms\":{\"GG\":145,\"HG\":130,\"NE\":245,\"NW\":215,\"S\":205,\"W\":160},\"bus\":36,\"cycle\":90,\"dwell\":20,\"moto\":0.55,\"ped\":1500,\"pedRed\":0.05,\"red\":0.03,\"scheme\":0,\"seed\":1,\"split\":0.42,\"wrong\":15,\"yield\":0.65}]",{"delay":72.77,"delay_r":[36.453,121.727],"delay_a":[104.457,36.453,121.727,41.011,66.123,66.849],"queue":69.493,"queue_r":[24.023,116.956],"queue_a":[102.1,24.023,116.956,85.015,42.6,46.266],"pedWait":2.178,"pedWait_r":[1.927,2.412],"pedWait_a":[2.096,2.412,1.927,2.374,2.199,2.061],"confP":12.453,"confP_r":[9.646,16.026],"confP_a":[10.949,9.646,12.384,15.974,9.74,16.026],"confV":138.794,"confV_r":[98.361,171.053],"confV_a":[168.182,171.053,98.361,120,150.685,124.481],"busHold":0.909,"busHold_r":[0,1.8],"busHold_a":[1.8,0.85,0.9,1.337,0,0.567],"vio":27.5,"vio_r":[10,35],"vio_a":[35,35,30,30,25,10]}]]);
+const keyOf=c=>{const{id,name,desc,tag,...x}=c.scheme;return JSON.stringify([{...x,...Object.fromEntries(['act','slow','bulb','strict','bay','mv'].map(k=>[k,x[k]?1:0])),sch:0},{...c,scheme:0}],(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v)};
+function compare(){clearTimeout(timer);if(wk2){wk2.terminate();wk2=null}if(wk){wk.terminate();wk=null}const L=all(),jobs=L.map(p=>cfg(p,1)),key={},cache=CACHE;R={};let n=0;for(const c of jobs)key[c.scheme.id]=keyOf(c);
+ const todo=jobs.filter(c=>!cache.has(key[c.scheme.id]));$('prog').hidden=false;$('prog').value=0;$('pstat').textContent='正在模擬各方案…';
+ const got=(id,r)=>{cache.set(key[id],r);R[id]=r;n++;$('prog').value=n/L.length;show(n==L.length);if(n==L.length){$('prog').hidden=true;$('pstat').textContent='';annual()}};
+ for(const c of jobs)if(!todo.includes(c))got(c.scheme.id,cache.get(key[c.scheme.id]));if(!todo.length)return;
+ try{const u=URL.createObjectURL(new Blob([$('eng').textContent+';onmessage=e=>{for(const c of e.data)postMessage([c.scheme.id,runBatch(c,12,6)])}'],{type:'text/javascript'}));const w=wk=new Worker(u);w.onmessage=e=>{if(wk==w)got(...e.data)};w.onerror=()=>{if(wk==w){wk=null;slow()}};w.postMessage(todo)}catch(e){slow()}
+ let tok=compare.k=(compare.k||0)+1;function slow(){let i=0;(function nx(){if(tok!=compare.k||i>=todo.length)return;const c=todo[i++];if(R[c.scheme.id])return nx();got(c.scheme.id,runBatch(c,12,6));setTimeout(nx,30)})()}}
+const later=only=>{if(!only)later.full=1;clearTimeout(timer);$('find').textContent='條件已變更，重新計算中…';timer=setTimeout(()=>{if(later.full||(U()&&(S.a==U().id||S.b==U().id)))restart();later.full=0;compare()},600)};
+// ---- 介面 ----
+$('sl').innerHTML=SL.map(([k,n,a,b,s,u])=>`<div class="f"><label for="s${k}"><span>${n}</span><output id="o${k}"></output></label><input type="range" id="s${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
+$('uck').innerHTML=UCK.map(([k,n])=>`<label class="ck"><input type="checkbox" id="u${k}">${n}</label>`).join('');
+$('times').innerHTML=Object.entries(TIMES).map(([k,v])=>`<button data-t="${k}">${v[0]}</button>`).join('');
+const VIO={none:['不模擬',0,0,0],lo:['低',3,5,15],hi:['高',10,20,40]};
+$('vios').innerHTML=Object.entries(VIO).map(([k,v])=>`<button data-v="${k}">${v[0]}</button>`).join('');
+$('vios').onclick=e=>{const x=VIO[e.target.dataset.v];if(x){[S.v.red,S.v.pedRed,S.v.wrong]=x.slice(1);sync();later()}};
+$('speeds').innerHTML=[1,3,8].map(x=>`<button data-x="${x}">${x} 倍速</button>`).join('');
+function sync(){for(const i of['A','B']){const e=$('sel'+i),v=S[i.toLowerCase()];e.innerHTML=(i=='B'?`<option value="auto">最佳方案：${esc(label(get(best&&all().some(p=>p.id==best)?best:'act')))}</option>`:'')+all().map(p=>`<option value="${p.id}">${esc(label(p))}</option>`).join('');e.value=i=='B'&&S.autoB?'auto':v;const p=get(v);$('d'+i).textContent=(i=='B'&&S.autoB?'依目前條件自動選出。':'')+p.desc+(p.sch&&p.lay!='ring'?(S.sc?'目前時段：已加開。':'目前時段：未加開。'):'')}
+ for(const[k,,,,,u]of SL){$('s'+k).value=S.v[k];$('o'+k).textContent=S.v[k].toLocaleString()+' '+u}
+ document.querySelectorAll('.ued').forEach(x=>x.hidden=!U());if(U()){for(const[k]of UCK)$('u'+k).checked=!!U()[k];$('uctl').value=U().ctl;$('ulay').value=U().lay;$('uctl').disabled=U().lay=='ring'}
+ $('utabs').innerHTML=S.us.map((u,i)=>`<button data-u="${i}" aria-pressed="${i==S.ui}">${esc(own(u).name)}</button>`).join('');if(U())$('uprev').textContent='顯示為：'+label(own(U()));if(U()&&$('uname')!==document.activeElement)$('uname').value=U().name;$('uadd').disabled=$('ucopy').disabled=S.us.length>=MAX;save();
+ document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t==S.time));document.querySelectorAll('[data-v]').forEach(b=>{const x=VIO[b.dataset.v];b.setAttribute('aria-pressed',x[1]==S.v.red&&x[2]==S.v.pedRed&&x[3]==S.v.wrong)});document.querySelectorAll('[data-x]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.x==S.sp));$('play').textContent=run?'暫停':'播放'}
+for(const[k]of SL)$('s'+k).addEventListener('input',e=>{S.v[k]=+e.target.value;if(k in TIMES.peak[1])S.time='';sync();later()});
+// 自訂方案：只重算有改動的方案
+const edit=f=>{f(U());$('umsg').textContent='';sync();later(1)};
+for(const[k]of UCK)$('u'+k).addEventListener('change',e=>edit(u=>u[k]=e.target.checked?1:0));
+$('uctl').onchange=e=>edit(u=>u.ctl=e.target.value);$('ulay').onchange=e=>edit(u=>u.lay=e.target.value);
+$('uname').addEventListener('input',e=>{U().name=e.target.value;sync();drawCB();show(all().every(p=>R[p.id]))});
+$('utabs').onclick=e=>{const i=e.target.dataset.u;if(i!=null){S.ui=+i;$('umsg').textContent='';$('uname').blur();sync()}};
+const addU=(base,name)=>{if(S.us.length>=MAX)return;let n=2;while(S.us.some(u=>u.id=='own'+n))n++;let k=1;while(S.us.some(u=>u.name=='自訂 '+k))k++;S.us.push({...base,id:'own'+n,name:name||'自訂 '+k});S.ui=S.us.length-1;sync();later(1)};
+$('uadd').onclick=()=>{addU(BLANK);$('umsg').textContent='已新增，從「三色號誌＋現有路型」開始調整。'};
+$('ucopy').onclick=()=>{addU(U(),(own(U()).name.slice(0,11)+' 複本'));$('umsg').textContent='已複製，修改這份不會影響原方案。'};
+$('udel').onclick=()=>{if(!U())return;const[d]=S.us.splice(S.ui,1);S.ui=Math.max(0,S.ui-1);const hit=S.a==d.id||S.b==d.id;if(S.a==d.id)S.a='now';if(S.b==d.id){S.autoB=1;S.b='act'}if(best==d.id)best=null;if(hit)restart();else sync();compare();$('umsg').innerHTML=`已刪除「${esc(own(d).name)}」。<button id="undo">復原</button>`;$('undo').onclick=()=>{S.us.push(d);S.ui=S.us.length-1;$('umsg').textContent='';sync();compare()}};
+$('times').onclick=e=>{const t=e.target.dataset.t;if(t){S.time=t;S.sc=t=='peak'||t=='school'?1:0;Object.assign(S.v,TIMES[t][1]);sync();later()}};
+$('speeds').onclick=e=>{const x=e.target.dataset.x;if(x){S.sp=+x;sync()}};
+$('selA').onchange=e=>{S.a=e.target.value;restart()};$('selB').onchange=e=>{const v=e.target.value;S.autoB=v=='auto'?1:0;S.b=S.autoB?best||'act':v;restart()};
+$('play').onclick=()=>{run=!run;sync()};$('reset').onclick=restart;
+$('zoom').onclick=()=>{const z=VW>150;VW=z?146:200;VX=z?2:-4;VY=z?-1:1;$('zoom').textContent=z?'看公車站':'放大路口';for(const i in sims)sims[i].bg=null;paint()};
+$('showown').onclick=()=>{S.autoB=0;S.b=U().id;restart();$('selB').scrollIntoView({behavior:still?'auto':'smooth',block:'start'})};
+new ResizeObserver(()=>{if(sims.cA)paint()}).observe($('cA'));
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+const KEY='beitou-schemes';
+const clean=a=>Array.isArray(a)?a.filter(u=>u&&/^own\d*$/.test(u.id)&&['flash','sig','sigped'].includes(u.ctl)&&['now','ring','plaza','open'].includes(u.lay)).slice(0,MAX).map(u=>({...BLANK,...u,name:String(u.name||'')})).filter(u=>!(u.id=='own'&&['自訂 1','自訂方案',''].includes(u.name)&&u.ctl=='sig'&&u.lay=='now'&&u.act&&u.bulb&&u.strict&&!u.slow&&!u.sch&&!u.bay&&!u.mv)):[];
+function save(){if(!save.on)return;try{localStorage.setItem(KEY,JSON.stringify(S.us))}catch(e){}}
+const start=d=>{let us=[];try{us=clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+ if(d&&d.v){const old=d.u?[{...BLANK,id:'own',name:'自訂 1',...d.u}]:null,lo=S.v;S={...S,...d,v:{...S.v,...d.v},c:{...S.c,...d.c},us:[]};if(!(d.ver>=2)&&!S.v.red&&!S.v.pedRed&&!S.v.wrong)Object.assign(S.v,{red:lo.red,pedRed:lo.pedRed,wrong:lo.wrong});if(!(d.ver>=3)){S.a='now';S.b='act';S.autoB=1}if(!(d.ver>=4)){for(const k in TIMES.peak[1])S.v[k]=TIMES.peak[1][k];S.time='peak';S.sc=1}S.ver=4;delete S.u;const x=clean(d.us||old);if(x.length)us=x}
+ S.us=us;if(!S.us[S.ui])S.ui=0;for(const k of['a','b'])if(!all().some(p=>p.id==S[k]))S[k]=k=='a'?'now':'act';save.on=1;restart();compare();requestAnimationFrame(loop)};
+hot?.ready?hot.ready(start):start(hot?.data);
+document.fonts?.ready.then(()=>{for(const i in sims)sims[i].bg=null;paint()});
+}
+</script></body></html>
